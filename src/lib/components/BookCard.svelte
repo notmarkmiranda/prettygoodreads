@@ -7,7 +7,14 @@
 	import NumberInput from '@lostgradient/cinder/number-input';
 	import { tick } from 'svelte';
 	import { addLog, type Book, type ProgressRow } from '#lib/data.ts';
-	import { summarize, localToday, daysBetween, type GoalStatus } from '#lib/progress.ts';
+	import {
+		summarize,
+		localToday,
+		daysBetween,
+		pageToPercent,
+		percentToPage,
+		type GoalStatus
+	} from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
 
@@ -22,16 +29,21 @@
 	const t = $derived(s.todayTarget);
 
 	// Inline quick log: today's date only; backdating lives on the full log page.
+	// Pages books take a page number; everything is stored as a percent.
+	const byPages = $derived(book.track_by === 'pages' && !!book.total_pages);
+	const total = $derived(book.total_pages ?? 0);
 	let logging = $state(false);
-	let percent = $state<number | null>(null);
+	let entry = $state<number | null>(null);
 	let saving = $state(false);
 	let logError = $state('');
-	const invalid = $derived(percent === null || percent < 0 || percent > 100);
+	const percent = $derived(entry === null ? null : byPages ? pageToPercent(entry, total) : entry);
+	const invalid = $derived(entry === null || entry < 0 || (byPages ? entry > total : entry > 100));
 	const lower = $derived(!invalid && percent! < s.current);
+	const currentPage = $derived(byPages ? percentToPage(s.current, total) : null);
 
 	async function openLog() {
 		logging = true;
-		percent = null;
+		entry = null;
 		logError = '';
 		await tick();
 		document.getElementById(`quick-${book.id}`)?.focus();
@@ -45,7 +57,8 @@
 		try {
 			const value = percent!;
 			const id = await addLog(book.id, today, value);
-			offerUndo(id, `Logged ${pct(value, 1)} · ${book.title}`);
+			const what = byPages ? `page ${entry} (${pct(value)})` : pct(value, 1);
+			offerUndo(id, `Logged ${what} · ${book.title}`);
 			logging = false;
 			await onlogged?.();
 		} catch (err) {
@@ -83,6 +96,7 @@
 		<div class="head">
 			<a class="title" href={`/book/${book.id}`}>{book.title}</a>
 			{#if book.author}<span class="muted">{book.author}</span>{/if}
+			{#if byPages}<span class="muted">Page {currentPage} of {total}</span>{/if}
 			<div class="meta">
 				{#if s.status}<Badge variant={STATUS[s.status].variant}>
 						{STATUS[s.status].label}
@@ -97,10 +111,20 @@
 	{#if t}
 		<p class={`target ${t.reached ? 'hit' : t.loggedToday ? 'short' : 'open'}`}>
 			<span class="label">Today’s target</span>
-			<strong>{pct(t.target, 1)}</strong>
-			<span class="detail">
-				{#if t.reached}✓ hit{:else}{pct(t.remaining, 1)} to go{/if}
-			</span>
+			{#if byPages}
+				<strong>page {percentToPage(t.target, total)}</strong>
+				<span class="detail">
+					{#if t.reached}✓ hit{:else}{Math.max(
+							percentToPage(t.target, total) - percentToPage(t.current, total),
+							1
+						)} pages to go{/if}
+				</span>
+			{:else}
+				<strong>{pct(t.target, 1)}</strong>
+				<span class="detail">
+					{#if t.reached}✓ hit{:else}{pct(t.remaining, 1)} to go{/if}
+				</span>
+			{/if}
 		</p>
 	{/if}
 
@@ -123,21 +147,44 @@
 	{#if logging}
 		<form class="quick" onsubmit={saveLog}>
 			<div class="quick-row">
-				<NumberInput
-					id={`quick-${book.id}`}
-					label="Where are you now?"
-					adornment="%"
-					size="lg"
-					commitWhileTyping
-					min={0}
-					max={100}
-					value={percent}
-					onValueChange={(v) => (percent = v)}
-					inputmode="decimal"
-				/>
+				{#if byPages}
+					<NumberInput
+						id={`quick-${book.id}`}
+						label="What page are you on?"
+						adornment={`of ${total}`}
+						size="lg"
+						commitWhileTyping
+						min={0}
+						value={entry}
+						onValueChange={(v) => (entry = v)}
+						inputmode="numeric"
+					/>
+				{:else}
+					<NumberInput
+						id={`quick-${book.id}`}
+						label="Where are you now?"
+						adornment="%"
+						size="lg"
+						commitWhileTyping
+						min={0}
+						value={entry}
+						onValueChange={(v) => (entry = v)}
+						inputmode="decimal"
+					/>
+				{/if}
 			</div>
+			{#if byPages && entry !== null && !invalid}
+				<p class="hint">Page {entry} of {total} = <strong>{pct(percent, 1)}</strong></p>
+			{:else if byPages && entry !== null && entry > total}
+				<p class="hint warn">The book has {total} pages.</p>
+			{:else if !byPages && entry !== null && entry > 100}
+				<p class="hint warn">Percent can't be more than 100.</p>
+			{/if}
 			{#if lower}
-				<p class="hint warn">Lower than your current {pct(s.current)}. You can still save it.</p>
+				<p class="hint warn">
+					Lower than where you are ({byPages ? `page ${currentPage}` : pct(s.current)}). You can
+					still save it.
+				</p>
 			{:else if percent === 100}
 				<p class="hint">100% marks the book finished.</p>
 			{/if}

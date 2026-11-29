@@ -23,7 +23,8 @@
 			goal_type: 'date',
 			goal_date: addDays(today, 20),
 			goal_pace: null,
-			due_date: null
+			due_date: null,
+			track_by: 'percent'
 		};
 	}
 

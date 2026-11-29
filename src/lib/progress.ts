@@ -218,3 +218,14 @@ export function summarize(book: BookGoal, days: DayProgress[], today: ISODate) {
 		dueWarning: dueWarning(book.due_date, estFinish, today)
 	};
 }
+
+/** Page number → stored percent (2 decimals, like the database column), capped at 100. */
+export function pageToPercent(page: number, totalPages: number): number {
+	if (!(totalPages > 0)) return 0;
+	return Math.min(Math.round((page / totalPages) * 10000) / 100, 100);
+}
+
+/** Stored percent → nearest page number, for showing where a pages-tracked book is. */
+export function percentToPage(percent: number, totalPages: number): number {
+	return Math.round((percent / 100) * totalPages);
+}

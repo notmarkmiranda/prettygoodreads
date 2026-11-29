@@ -19,6 +19,7 @@ export interface ExportBook {
 	due_date: string | null;
 	external_id: string | null;
 	cover_url: string | null;
+	track_by?: string;
 }
 
 export interface ExportLog {
@@ -41,6 +42,7 @@ const COLUMNS = [
 	'due_date',
 	'external_id',
 	'cover_url',
+	'track_by',
 	'logged_on',
 	'percent'
 ] as const;
@@ -77,7 +79,8 @@ export function toCsv(books: ExportBook[], logs: ExportLog[]): string {
 			b.goal_pace,
 			b.due_date,
 			b.external_id,
-			b.cover_url
+			b.cover_url,
+			b.track_by ?? 'percent'
 		];
 		const bookLogs = (byBook.get(b.id) ?? []).sort((x, y) =>
 			x.logged_on.localeCompare(y.logged_on)

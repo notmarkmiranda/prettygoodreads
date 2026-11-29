@@ -11,6 +11,8 @@ export interface Book extends BookGoal {
 	total_pages: number | null;
 	external_id: string | null;
 	status: BookStatus;
+	/** How progress is entered; logs are always stored as a percent. */
+	track_by: 'percent' | 'pages';
 	finished_on: ISODate | null;
 	created_at: string;
 }
@@ -30,7 +32,8 @@ export interface ProgressRow extends DayProgress {
 	pages: number | null;
 }
 
-export type BookInput = Omit<Book, 'id' | 'created_at' | 'status' | 'finished_on'> & {
+export type BookInput = Omit<Book, 'id' | 'created_at' | 'status' | 'finished_on' | 'track_by'> & {
+	track_by?: Book['track_by'];
 	status?: BookStatus;
 };
 
@@ -42,7 +45,8 @@ function toBook(r: Record<string, unknown>): Book {
 		...(r as unknown as Book),
 		start_percent: Number(r.start_percent),
 		goal_pace: n(r.goal_pace),
-		total_pages: n(r.total_pages)
+		total_pages: n(r.total_pages),
+		track_by: r.track_by === 'pages' ? 'pages' : 'percent'
 	};
 }
 

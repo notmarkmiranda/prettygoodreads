@@ -82,7 +82,8 @@
 			goal_type: book.goal_type,
 			goal_date: book.goal_date,
 			goal_pace: book.goal_pace,
-			due_date: book.due_date
+			due_date: book.due_date,
+			track_by: book.track_by
 		};
 	}
 
@@ -244,7 +245,6 @@
 									commitWhileTyping
 									adornment="%"
 									min={0}
-									max={100}
 									value={editingLog.percent}
 									onValueChange={(v) => editingLog && (editingLog.percent = v)}
 								/>

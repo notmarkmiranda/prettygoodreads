@@ -13,6 +13,8 @@ import {
 	summarize,
 	todayIndicator,
 	todayTarget,
+	pageToPercent,
+	percentToPage,
 	type BookGoal,
 	type DayProgress
 } from './progress';
@@ -218,5 +220,24 @@ describe('todayTarget', () => {
 		expect(
 			todayTarget(flawless, [{ logged_on: '2026-11-27', percent: 100, delta: 100 }], '2026-11-28')
 		).toBeNull();
+	});
+});
+
+describe('page conversion', () => {
+	it('converts a page to a 2-decimal percent', () => {
+		expect(pageToPercent(142, 352)).toBe(40.34);
+		expect(pageToPercent(352, 352)).toBe(100);
+		expect(pageToPercent(0, 352)).toBe(0);
+	});
+
+	it('caps at 100 and survives a missing page count', () => {
+		expect(pageToPercent(400, 352)).toBe(100);
+		expect(pageToPercent(10, 0)).toBe(0);
+	});
+
+	it('round-trips back to the same page', () => {
+		for (const page of [1, 70, 142, 351]) {
+			expect(percentToPage(pageToPercent(page, 352), 352)).toBe(page);
+		}
 	});
 });
