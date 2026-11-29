@@ -10,7 +10,9 @@
 	import { page } from '$app/state';
 	import { blankUpNext, upNextToBook } from '#lib/upNext.ts';
 	import { searchBooks, type BookResult } from '#lib/openlibrary.ts';
-	import { createBook } from '#lib/data.ts';
+	import { createBook, listBooks, placeUpNext } from '#lib/data.ts';
+	import { arrangeUpNext, rankForPosition } from '#lib/holds.ts';
+	import { settings, loadSettings } from '#lib/settings.svelte.ts';
 	import { addDays, localToday } from '#lib/progress.ts';
 
 	const today = localToday();
@@ -38,6 +40,17 @@
 	let searchError = $state('');
 	let form = $state<BookFormValue | null>(null);
 	let upForm = $state<UpNextFormValue | null>(null);
+	// Numbered queue length, for the Top / Bottom / # choice.
+	let queueSize = $state<number | null>(null);
+	// Settings decide whether ready holds count, so wait for them first.
+	Promise.all([listBooks(), loadSettings()])
+		.then(([all]) => {
+			queueSize = arrangeUpNext(
+				all.filter((b) => b.status === 'up_next'),
+				settings.library_holds
+			).queue.length;
+		})
+		.catch(() => (queueSize = null));
 	// Where the new book goes: straight to reading, or onto the Up next shelf.
 	// /add?to=up-next (from the home shelf) preselects Up next.
 	let dest = $state<'reading' | 'up_next'>(
@@ -105,7 +118,7 @@
 		saveError = '';
 		try {
 			// started_on is a placeholder until Start reading sets it.
-			await createBook({
+			const created = await createBook({
 				...upNextToBook(v),
 				start_percent: 0,
 				started_on: today,
@@ -114,7 +127,15 @@
 				goal_pace: null,
 				due_date: null
 			} as Parameters<typeof createBook>[0]);
-			await goto('/');
+			// New books land at the bottom; move it if Top or a number was chosen.
+			const k = v.position === 'top' ? 1 : v.position === 'number' ? v.position_number : null;
+			if (k) {
+				const all = (await listBooks()).filter((b) => b.status === 'up_next');
+				const { queue } = arrangeUpNext(all, settings.library_holds);
+				const rank = rankForPosition(queue, created.id, k);
+				if (rank !== null) await placeUpNext(created.id, rank);
+			}
+			await goto('/up-next');
 		} catch (e) {
 			saveError = (e as Error).message;
 			busy = false;
@@ -150,7 +171,13 @@
 	{#if dest === 'reading'}
 		<BookForm bind:value={form} submitLabel="Start reading" {busy} onsubmit={save} />
 	{:else}
-		<UpNextForm bind:value={upForm} submitLabel="Add to Up next" {busy} onsubmit={saveUpNext} />
+		<UpNextForm
+			bind:value={upForm}
+			submitLabel="Add to Up next"
+			{busy}
+			{queueSize}
+			onsubmit={saveUpNext}
+		/>
 	{/if}
 	{#if saveError}<Alert variant="danger">{saveError}</Alert>{/if}
 {:else}

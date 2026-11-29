@@ -1,14 +1,12 @@
 /**
- * "Logged 21% · Undo" after saving a log, from the home card or the log page.
- * Undo deletes that one log; the auto-finish trigger reopens the book if needed.
+ * A short "… · Undo" message after an action (saving a log, moving a book).
+ * The caller supplies how to undo it; pages watching `undo.version` reload.
  */
-import { deleteLog } from './data.ts';
-
 export const UNDO_MS = 8000;
 
 interface Pending {
-	logId: string;
 	message: string;
+	run: () => Promise<unknown>;
 }
 
 export const undo = $state<{
@@ -26,9 +24,9 @@ export const undo = $state<{
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-export function offerUndo(logId: string, message: string) {
+export function offerUndo(message: string, run: () => Promise<unknown>) {
 	clearTimeout(timer);
-	undo.pending = { logId, message };
+	undo.pending = { message, run };
 	undo.error = '';
 	timer = setTimeout(dismissUndo, UNDO_MS);
 }
@@ -45,7 +43,7 @@ export async function runUndo() {
 	clearTimeout(timer);
 	undo.busy = true;
 	try {
-		await deleteLog(p.logId);
+		await p.run();
 		undo.pending = null;
 		undo.version++;
 	} catch (e) {

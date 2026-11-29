@@ -1,0 +1,86 @@
+<script lang="ts">
+	import Toggle from '@lostgradient/cinder/toggle';
+	import NumberInput from '@lostgradient/cinder/number-input';
+	import Button from '@lostgradient/cinder/button';
+	import Alert from '@lostgradient/cinder/alert';
+	import Spinner from '@lostgradient/cinder/spinner';
+	import { settings, loadSettings, saveSettings } from '#lib/settings.svelte.ts';
+	import { auth, signOut } from '#lib/auth.svelte.ts';
+
+	let error = $state('');
+	let saved = $state('');
+	loadSettings();
+
+	async function save(patch: Parameters<typeof saveSettings>[0], what: string) {
+		error = '';
+		saved = '';
+		try {
+			await saveSettings(patch);
+			saved = what;
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+</script>
+
+<h1 class="page-title">Settings</h1>
+
+{#if !settings.loaded}
+	<Spinner label="Loading settings" />
+{:else}
+	<section>
+		<h2>Library holds</h2>
+		<Toggle
+			id="library-holds"
+			label="Track library holds"
+			description="Hold status, estimated wait and place in line on Up next books, a pinned Ready to borrow group, and a due date when you start a library book. For Libby and OverDrive. Turn off if you don't borrow from a library."
+			descriptionPlacement="below"
+			checked={settings.library_holds}
+			onValueChange={(v) =>
+				save({ library_holds: v }, v ? 'Library holds turned on.' : 'Library holds turned off.')}
+		/>
+		{#if settings.library_holds}
+			<NumberInput
+				id="loan-days"
+				label="Loan length"
+				adornment="days"
+				description="Due date when you start a library book. The goal is set to finish a day earlier."
+				value={settings.loan_days}
+				min={1}
+				max={60}
+				onValueChange={(v) => {
+					if (v && v >= 1 && v <= 60 && v !== settings.loan_days)
+						save({ loan_days: v }, `Loan length set to ${v} days.`);
+				}}
+			/>
+		{/if}
+	</section>
+
+	{#if saved}<p class="saved" role="status">{saved}</p>{/if}
+	{#if error}<Alert variant="danger">{error}</Alert>{/if}
+
+	<section>
+		<h2>Account</h2>
+		<p class="muted">Signed in as {auth.session?.user.email}</p>
+		<Button variant="secondary" label="Sign out" onclick={signOut} />
+	</section>
+{/if}
+
+<style>
+	section {
+		display: grid;
+		gap: 1rem;
+		margin-bottom: 2rem;
+	}
+	h2 {
+		margin: 0;
+		font-size: 1.1rem;
+	}
+	p {
+		margin: 0;
+	}
+	.saved {
+		margin-bottom: 1rem;
+		color: var(--cinder-status-success-text);
+	}
+</style>

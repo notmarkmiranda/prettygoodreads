@@ -13,6 +13,7 @@
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
 	import { holdLabel } from '#lib/holds.ts';
+	import { settings } from '#lib/settings.svelte.ts';
 	import { upNextFromBook, upNextToBook } from '#lib/upNext.ts';
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
@@ -149,7 +150,11 @@
 				<div>
 					<h1 class="page-title">{book.title}</h1>
 					{#if book.author}<p class="muted">{book.author}</p>{/if}
-					<Badge variant={book.hold_status === 'ready' ? 'success' : 'neutral'}>Up next</Badge>
+					<Badge
+						variant={settings.library_holds && book.hold_status === 'ready' ? 'success' : 'neutral'}
+					>
+						Up next{book.up_next_rank ? ` · #${book.up_next_rank}` : ''}
+					</Badge>
 				</div>
 			</header>
 
@@ -173,13 +178,13 @@
 				{/if}
 			{/if}
 
-			<p class="hold-line">{holdLabel(book, localToday())}</p>
+			<p class="hold-line">{holdLabel(book, localToday(), settings.library_holds)}</p>
 			<dl class="facts">
-				{#if book.hold_expected_on && book.hold_status === 'waiting'}<div>
+				{#if settings.library_holds && book.hold_expected_on && book.hold_status === 'waiting'}<div>
 						<dt>Expected</dt>
 						<dd>{formatDate(book.hold_expected_on)}</dd>
 					</div>{/if}
-				{#if book.hold_placed_on}<div>
+				{#if settings.library_holds && book.hold_placed_on}<div>
 						<dt>Hold placed</dt>
 						<dd>{formatDate(book.hold_placed_on)}</dd>
 					</div>{/if}
@@ -195,7 +200,7 @@
 
 			<div class="actions">
 				<Button href={`/book/${id}/start`} variant="primary" label="Start reading" />
-				{#if book.hold_status === 'waiting'}
+				{#if settings.library_holds && book.hold_status === 'waiting'}
 					<Button variant="secondary" label="Hold is ready" loading={busy} onclick={markReady} />
 				{/if}
 				<Button

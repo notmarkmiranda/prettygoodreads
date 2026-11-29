@@ -13,7 +13,9 @@ export function blankUpNext(): UpNextFormValue {
 		total_pages: null,
 		hold: 'none',
 		wait_weeks: null,
-		hold_position: null
+		hold_position: null,
+		position: 'bottom',
+		position_number: null
 	};
 }
 
@@ -29,7 +31,9 @@ export function upNextFromBook(b: Book): UpNextFormValue {
 		wait_weeks: b.hold_expected_on
 			? Math.max(Math.round(daysBetween(today, b.hold_expected_on) / 7), 0)
 			: null,
-		hold_position: b.hold_position
+		hold_position: b.hold_position,
+		position: 'bottom',
+		position_number: null
 	};
 }
 

@@ -6,7 +6,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { getBook, listLogs, addLog, type Book, type Log } from '#lib/data.ts';
+	import { getBook, listLogs, addLog, deleteLog, type Book, type Log } from '#lib/data.ts';
 	import { localToday, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
@@ -56,7 +56,7 @@
 			const logId = await addLog(id, date, percent!);
 			const when = date === localToday() ? '' : ` on ${formatDate(date)}`;
 			const what = byPages ? `page ${entry} (${pct(percent)})` : pct(percent, 1);
-			offerUndo(logId, `Logged ${what}${when} · ${book?.title ?? ''}`);
+			offerUndo(`Logged ${what}${when} · ${book?.title ?? ''}`, () => deleteLog(logId));
 			await goto('/');
 		} catch (err) {
 			error = (err as Error).message;

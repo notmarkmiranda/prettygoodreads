@@ -7,7 +7,6 @@
 	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
-	import { signOut } from '#lib/auth.svelte.ts';
 	import { undo } from '#lib/undo.svelte.ts';
 
 	let books = $state<Book[] | null>(null);
@@ -47,7 +46,7 @@
 
 <header class="bar">
 	<h1 class="page-title">Currently reading</h1>
-	<Button variant="ghost" size="sm" label="Sign out" onclick={signOut} />
+	<Button variant="ghost" size="sm" href="/settings" label="Settings" />
 </header>
 
 {#if error}

@@ -7,6 +7,7 @@
 	import { getBook, updateBook, type Book } from '#lib/data.ts';
 	import { startReadingDefaults } from '#lib/holds.ts';
 	import { localToday } from '#lib/progress.ts';
+	import { settings, loadSettings } from '#lib/settings.svelte.ts';
 
 	// Turns an up-next book into one you're reading: started today, 20-day goal,
 	// and for a library hold a due date 21 days out. All editable before saving.
@@ -17,10 +18,10 @@
 	let busy = $state(false);
 	let error = $state('');
 
-	getBook(id)
-		.then((b) => {
+	Promise.all([getBook(id), loadSettings()])
+		.then(([b]) => {
 			book = b;
-			const d = startReadingDefaults(b, localToday());
+			const d = startReadingDefaults(b, localToday(), settings.loan_days, settings.library_holds);
 			form = {
 				title: b.title,
 				author: b.author ?? '',
@@ -43,7 +44,12 @@
 		busy = true;
 		error = '';
 		try {
-			const d = startReadingDefaults(book, v.started_on);
+			const d = startReadingDefaults(
+				book,
+				v.started_on,
+				settings.loan_days,
+				settings.library_holds
+			);
 			await updateBook(id, {
 				...v,
 				author: v.author.trim() || null,
@@ -71,8 +77,8 @@
 		<div>
 			<h1 class="page-title">Start reading</h1>
 			<p class="muted">
-				{book.hold_status
-					? 'Library loan: due date set 21 days out, goal a day before.'
+				{settings.library_holds && book.hold_status
+					? `Library loan: due date set ${settings.loan_days} days out, goal before that.`
 					: 'Set your goal, then start.'}
 			</p>
 		</div>

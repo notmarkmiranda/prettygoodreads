@@ -55,6 +55,10 @@ Stats sum the view's exact `pages` column and round once at the end. Summing the
 
 ## Up next and library holds
 
+**Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.
+
+**Feature flag.** Library-hold features are per user, behind `reading.settings.library_holds` (off by default; Settings → Track library holds). Off hides hold status, wait, place in line, the pinned Ready group and the start-reading due date. `loan_days` (default 21) sets that due date.
+
 Books on the Up next shelf have `status = 'up_next'`. Library holds use five fields on `reading.books`: `hold_status` (`waiting`/`ready`), `hold_placed_on`, `hold_expected_on`, `hold_position`, `library_title_id`. **Start reading** (`/book/[id]/start`) sets the book to `reading` with a 20-day goal and, for holds, a due date 21 days out (`src/lib/holds.ts`).
 
 **OverDrive/Libby integration (future):** Libby has no personal API; OverDrive's Circulation APIs require partner approval and the patron's library card and PIN. If access is granted, a sync would:

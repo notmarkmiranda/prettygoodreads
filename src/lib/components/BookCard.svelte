@@ -6,7 +6,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import NumberInput from '@lostgradient/cinder/number-input';
 	import { tick } from 'svelte';
-	import { addLog, type Book, type ProgressRow } from '#lib/data.ts';
+	import { addLog, deleteLog, type Book, type ProgressRow } from '#lib/data.ts';
 	import {
 		summarize,
 		localToday,
@@ -58,7 +58,7 @@
 			const value = percent!;
 			const id = await addLog(book.id, today, value);
 			const what = byPages ? `page ${entry} (${pct(value)})` : pct(value, 1);
-			offerUndo(id, `Logged ${what} · ${book.title}`);
+			offerUndo(`Logged ${what} · ${book.title}`, () => deleteLog(id));
 			logging = false;
 			await onlogged?.();
 		} catch (err) {

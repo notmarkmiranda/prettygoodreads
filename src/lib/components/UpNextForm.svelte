@@ -9,6 +9,9 @@
 		hold: 'none' | 'waiting' | 'ready';
 		wait_weeks: number | null;
 		hold_position: number | null;
+		/** Where a new book goes in your order (adding only). */
+		position: 'top' | 'bottom' | 'number';
+		position_number: number | null;
 	}
 </script>
 
@@ -21,15 +24,34 @@
 	import { expectedFromWeeks } from '#lib/holds.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate } from '#lib/format.ts';
+	import { settings } from '#lib/settings.svelte.ts';
 
 	interface Props {
 		value: UpNextFormValue;
 		submitLabel: string;
 		busy?: boolean;
+		/** Show the Top / Bottom / # choice; pass the current queue length. */
+		queueSize?: number | null;
 		onsubmit: (value: UpNextFormValue) => void;
 	}
 
-	let { value = $bindable(), submitLabel, busy = false, onsubmit }: Props = $props();
+	let {
+		value = $bindable(),
+		submitLabel,
+		busy = false,
+		queueSize = null,
+		onsubmit
+	}: Props = $props();
+
+	// Where it lands in the numbered order once added.
+	const landing = $derived.by(() => {
+		if (queueSize === null) return null;
+		const n = queueSize + 1;
+		if (value.position === 'top') return 1;
+		if (value.position === 'number' && value.position_number)
+			return Math.min(Math.max(Math.round(value.position_number), 1), n);
+		return n;
+	});
 	let error = $state('');
 
 	function submit(e: SubmitEvent) {
@@ -53,45 +75,77 @@
 		onValueChange={(v) => (value.total_pages = v)}
 	/>
 
-	<SegmentedControl
-		id="un-hold"
-		label="Library hold"
-		selectionMode="single"
-		bind:value={value.hold}
-		fullWidth
-	>
-		<Segment value="none">No hold</Segment>
-		<Segment value="waiting">On hold</Segment>
-		<Segment value="ready">Ready</Segment>
-	</SegmentedControl>
+	{#if settings.library_holds}
+		<SegmentedControl
+			id="un-hold"
+			label="Library hold"
+			selectionMode="single"
+			bind:value={value.hold}
+			fullWidth
+		>
+			<Segment value="none">No hold</Segment>
+			<Segment value="waiting">On hold</Segment>
+			<Segment value="ready">Ready</Segment>
+		</SegmentedControl>
 
-	{#if value.hold === 'waiting'}
-		<div class="row">
-			<NumberInput
-				commitWhileTyping
-				id="un-wait"
-				label="Estimated wait"
-				adornment="weeks"
-				description={value.wait_weeks
-					? `Around ${formatDate(expectedFromWeeks(value.wait_weeks, localToday()))}`
-					: 'From Libby, optional'}
-				value={value.wait_weeks}
-				min={0}
-				step={1}
-				onValueChange={(v) => (value.wait_weeks = v)}
-			/>
-			<NumberInput
-				commitWhileTyping
-				id="un-position"
-				label="Place in line"
-				description="Optional"
-				value={value.hold_position}
-				min={1}
-				onValueChange={(v) => (value.hold_position = v)}
-			/>
+		{#if value.hold === 'waiting'}
+			<div class="row">
+				<NumberInput
+					commitWhileTyping
+					id="un-wait"
+					label="Estimated wait"
+					adornment="weeks"
+					description={value.wait_weeks
+						? `Around ${formatDate(expectedFromWeeks(value.wait_weeks, localToday()))}`
+						: 'From Libby, optional'}
+					value={value.wait_weeks}
+					min={0}
+					step={1}
+					onValueChange={(v) => (value.wait_weeks = v)}
+				/>
+				<NumberInput
+					commitWhileTyping
+					id="un-position"
+					label="Place in line"
+					description="Optional"
+					value={value.hold_position}
+					min={1}
+					onValueChange={(v) => (value.hold_position = v)}
+				/>
+			</div>
+		{:else if value.hold === 'ready'}
+			<p class="muted">Ready to borrow. Start it when you check it out.</p>
+		{/if}
+	{/if}
+
+	{#if queueSize !== null && !(settings.library_holds && value.hold === 'ready')}
+		<div class="position">
+			<SegmentedControl
+				id="un-position-choice"
+				label="Position in Up next"
+				selectionMode="single"
+				bind:value={value.position}
+				fullWidth
+			>
+				<Segment value="top">Top</Segment>
+				<Segment value="bottom">Bottom</Segment>
+				<Segment value="number">Number</Segment>
+			</SegmentedControl>
+			{#if value.position === 'number'}
+				<NumberInput
+					commitWhileTyping
+					id="un-position-number"
+					label="Number"
+					min={1}
+					value={value.position_number}
+					onValueChange={(v) => (value.position_number = v)}
+					inputmode="numeric"
+				/>
+			{/if}
+			<p class="muted">Goes to #{landing} of {(queueSize ?? 0) + 1}</p>
 		</div>
-	{:else if value.hold === 'ready'}
-		<p class="muted">Ready to borrow. Start it when you check it out.</p>
+	{:else if queueSize !== null}
+		<p class="muted">Ready holds are pinned above your numbered order.</p>
 	{/if}
 
 	{#if error}<Alert variant="danger">{error}</Alert>{/if}
@@ -103,6 +157,10 @@
 	.up-next-form {
 		display: grid;
 		gap: 1rem;
+	}
+	.position {
+		display: grid;
+		gap: 0.5rem;
 	}
 	.row {
 		display: grid;

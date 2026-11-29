@@ -15,6 +15,8 @@ export interface Book extends BookGoal, HoldFields {
 	/** How progress is entered; logs are always stored as a percent. */
 	track_by: 'percent' | 'pages';
 	finished_on: ISODate | null;
+	/** 1..n priority among up-next books; null otherwise. */
+	up_next_rank: number | null;
 	created_at: string;
 }
 
@@ -35,7 +37,7 @@ export interface ProgressRow extends DayProgress {
 
 export type BookInput = Omit<
 	Book,
-	'id' | 'created_at' | 'status' | 'finished_on' | 'track_by' | keyof HoldFields
+	'id' | 'created_at' | 'status' | 'finished_on' | 'track_by' | 'up_next_rank' | keyof HoldFields
 > &
 	Partial<HoldFields> & {
 		track_by?: Book['track_by'];
@@ -56,6 +58,7 @@ function toBook(r: Record<string, unknown>): Book {
 		hold_placed_on: (r.hold_placed_on as string) ?? null,
 		hold_expected_on: (r.hold_expected_on as string) ?? null,
 		hold_position: n(r.hold_position),
+		up_next_rank: n(r.up_next_rank),
 		library_title_id: (r.library_title_id as string) ?? null
 	};
 }
@@ -157,6 +160,17 @@ export async function createBook(input: BookInput): Promise<Book> {
 
 export async function updateBook(id: string, patch: Partial<BookInput>): Promise<void> {
 	check(await db().from('books').update(patch).eq('id', id));
+}
+
+/**
+ * Move an up-next book to a rank (null = bottom); others shift. Out-of-range
+ * ranks clamp. Returns the rank it landed on. One database call, so the order
+ * can't end up half-moved.
+ */
+export async function placeUpNext(bookId: string, rank: number | null): Promise<number> {
+	const { data, error } = await db().rpc('place_up_next', { p_book: bookId, p_rank: rank });
+	if (error) throw new Error(error.message);
+	return Number(data);
 }
 
 export async function deleteBook(id: string): Promise<void> {

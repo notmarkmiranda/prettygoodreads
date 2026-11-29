@@ -31,19 +31,54 @@ export const GOAL_DAYS = 20;
 
 export const isHold = (b: HoldFields) => b.hold_status !== null;
 
-/** Order: ready holds, then waiting holds by expected date (unknown last), then the rest by date added. */
-export function sortUpNext<T extends UpNextBook>(books: T[]): T[] {
-	const rank = (b: T) => (b.hold_status === 'ready' ? 0 : b.hold_status === 'waiting' ? 1 : 2);
-	return [...books].sort((a, b) => {
-		const r = rank(a) - rank(b);
-		if (r !== 0) return r;
-		if (rank(a) === 1) {
-			const ea = a.hold_expected_on ?? '9999-12-31';
-			const eb = b.hold_expected_on ?? '9999-12-31';
-			if (ea !== eb) return ea.localeCompare(eb);
-		}
-		return a.created_at.localeCompare(b.created_at);
-	});
+export interface RankedBook extends UpNextBook {
+	up_next_rank: number | null;
+}
+
+const byRank = (a: RankedBook, b: RankedBook) =>
+	(a.up_next_rank ?? Infinity) - (b.up_next_rank ?? Infinity) ||
+	a.created_at.localeCompare(b.created_at);
+
+/**
+ * Split the shelf for display: ready holds pinned on top (only when library
+ * holds are turned on), then your numbered priority order.
+ */
+export function arrangeUpNext<T extends RankedBook>(
+	books: T[],
+	holdsOn: boolean
+): { ready: T[]; queue: T[] } {
+	const sorted = [...books].sort(byRank);
+	if (!holdsOn) return { ready: [], queue: sorted };
+	return {
+		ready: sorted.filter((b) => b.hold_status === 'ready'),
+		queue: sorted.filter((b) => b.hold_status !== 'ready')
+	};
+}
+
+/**
+ * The database rank that puts `id` at position `k` (1-based) of the numbered
+ * queue, for place_up_next. Pinned ready holds may hold ranks in between, so
+ * this anchors on the neighbouring queue books rather than using k directly.
+ * Returns null when the book is already there.
+ */
+export function rankForPosition<T extends RankedBook>(
+	queue: T[],
+	id: string,
+	k: number
+): number | null {
+	const book = queue.find((b) => b.id === id);
+	if (!book || book.up_next_rank === null) return null;
+	const others = queue.filter((b) => b.id !== id);
+	const pos = Math.min(Math.max(Math.round(k), 1), others.length + 1);
+	const before = others[pos - 2];
+	const after = others[pos - 1];
+	// Moving up: take the rank of the book it should sit in front of.
+	if (after?.up_next_rank != null && book.up_next_rank > after.up_next_rank)
+		return after.up_next_rank;
+	// Moving down: take the rank of the book it should sit behind.
+	if (before?.up_next_rank != null && book.up_next_rank < before.up_next_rank)
+		return before.up_next_rank;
+	return null;
 }
 
 /** "about 3 weeks", "about 5 days", "any day now". */
@@ -57,7 +92,8 @@ export function waitText(expected: ISODate, today: ISODate): string {
 }
 
 /** Short status line for the shelf. */
-export function holdLabel(b: HoldFields, today: ISODate): string {
+export function holdLabel(b: HoldFields, today: ISODate, holdsOn = true): string {
+	if (!holdsOn) return 'Want to read';
 	if (b.hold_status === 'ready') return 'Ready to borrow';
 	if (b.hold_status === 'waiting') {
 		const parts = ['On hold'];
@@ -78,7 +114,12 @@ export function expectedFromWeeks(weeks: number, today: ISODate): ISODate {
  * a library hold also gets a due date 21 days out. Hold fields are cleared,
  * except library_title_id, which stays to match a future synced loan.
  */
-export function startReadingDefaults(b: HoldFields, today: ISODate, loanDays = LOAN_DAYS) {
+export function startReadingDefaults(
+	b: HoldFields,
+	today: ISODate,
+	loanDays = LOAN_DAYS,
+	holdsOn = true
+) {
 	return {
 		status: 'reading' as const,
 		started_on: today,
@@ -86,7 +127,7 @@ export function startReadingDefaults(b: HoldFields, today: ISODate, loanDays = L
 		goal_type: 'date' as const,
 		goal_date: addDays(today, Math.min(GOAL_DAYS, loanDays - 1)),
 		goal_pace: null,
-		due_date: isHold(b) ? addDays(today, loanDays) : null,
+		due_date: holdsOn && isHold(b) ? addDays(today, loanDays) : null,
 		hold_status: null,
 		hold_placed_on: null,
 		hold_expected_on: null,
