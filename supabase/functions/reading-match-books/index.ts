@@ -1,8 +1,8 @@
 // Background cover matching for Pretty Good Reads.
 //
 // Called by the app with the person's sign-in token. Replies right away, then
-// matches that person's books (no cover, not yet checked) against Open Library
-// in ~100-second batches, starting its own next batch until none remain. The
+// matches that person's books (no cover, not yet checked) against Open Library,
+// with Google Books as a backup when GOOGLE_BOOKS_KEY is set, in ~100-second batches, starting its own next batch until none remain. The
 // phone can lock; if a chain ever breaks, the app calls this again on next open.
 //
 // Uses the project's built-in service role (Supabase provides it to functions;
@@ -11,12 +11,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { runMatchBatch, type PendingBook } from '../_shared/matchJob.ts';
 import { configureOpenLibrary, lookupIsbn, searchByTitleAuthor } from '../_shared/openlibrary.ts';
+import { googleQuery, searchGoogle } from '../_shared/googlebooks.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const SELF_URL = `${SUPABASE_URL}/functions/v1/reading-match-books`;
+// Optional Google Books backup (Edge Function secret). It's the app's
+// website-restricted key, so requests carry the app's site as the Referer.
+const GOOGLE_KEY = Deno.env.get('GOOGLE_BOOKS_KEY') ?? '';
+const APP_SITE = 'https://prettygoodreads.vercel.app/';
 
 const BUDGET_MS = 100_000; // stay well inside the free plan's 150 s limit
 const PACE_MS = 1_100; // ~1 Open Library request per second
@@ -96,6 +101,13 @@ async function runBatch(userId: string, chain: number) {
 				// Index first, then the catalog (new releases are often missing from the index).
 				searchByIsbn: (isbn) => lookupIsbn(isbn),
 				searchByTitleAuthor: (t, a) => searchByTitleAuthor(t, a),
+				searchBackup: GOOGLE_KEY
+					? (q) =>
+							searchGoogle(googleQuery(q), GOOGLE_KEY, {
+								limit: 'isbn' in q ? 3 : 5,
+								referer: APP_SITE
+							})
+					: undefined,
 				sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 				now: () => Date.now()
 			},

@@ -101,9 +101,67 @@ describe('runMatchBatch', () => {
 	});
 });
 
+describe('runMatchBatch with the Google Books backup', () => {
+	const g = (title: string, author: string): BookResult => ({
+		...result(title, author),
+		externalId: `google:${title}`,
+		coverUrl: `https://books.google.com/${title}`
+	});
+
+	it('tries the backup only when Open Library has no confident match', async () => {
+		const { deps, saved, calls } = harness([
+			pending('a', 'Project Hail Mary', 'Andy Weir', '9780593135204'),
+			pending('s', 'Situated', 'Angela Duckworth', '9780000000002'),
+			pending('m', 'The Martian', 'Andy Weir')
+		]);
+		deps.searchBackup = async (q) => {
+			calls.push(`google:${JSON.stringify(q)}`);
+			if ('isbn' in q) return q.isbn === '9780000000002' ? [g('Situated', 'Angela Duckworth')] : [];
+			return q.title === 'The Martian' ? [g('The Martian', 'Andy Weir')] : [];
+		};
+		const r = await runMatchBatch(deps, { budgetMs: 1e9, paceMs: 1000 });
+		expect(r).toEqual({ processed: 3, covers: 3, remaining: 0 });
+		// Situated: ISBN hit on Google (no title search); Martian: title search; Hail Mary: none.
+		expect(calls.filter((c) => c.startsWith('google')).length).toBe(2);
+		expect(saved.s).toEqual({
+			ol_checked_at: expect.any(String),
+			cover_url: 'https://books.google.com/Situated',
+			total_pages: 300
+		}); // a Google ID never goes into open_library_id
+		expect(saved.m).toMatchObject({ cover_url: 'https://books.google.com/The Martian' });
+	});
+
+	it('still refuses a wrong author from the backup', async () => {
+		const { deps, saved } = harness([pending('d', 'Obscure Zine', 'Nobody')]);
+		deps.searchBackup = async () => [g('Obscure Zine', 'Somebody Else')];
+		await runMatchBatch(deps, { budgetMs: 1e9, paceMs: 1000 });
+		expect(saved.d).toEqual({ ol_checked_at: expect.any(String) });
+	});
+
+	it('skips the backup for the rest of the batch after it errors, without stopping', async () => {
+		let googleCalls = 0;
+		const { deps, saved } = harness([
+			pending('d', 'Obscure Zine', 'Nobody'),
+			pending('e', 'Another Zine', 'Nobody')
+		]);
+		deps.searchBackup = async () => {
+			googleCalls++;
+			throw new Error('Google Books search failed (429)');
+		};
+		const r = await runMatchBatch(deps, { budgetMs: 1e9, paceMs: 1000 });
+		expect(googleCalls).toBe(1);
+		expect(r).toMatchObject({
+			processed: 2,
+			remaining: 0,
+			backupError: expect.stringMatching(/429/)
+		});
+		expect(Object.keys(saved)).toEqual(['d', 'e']);
+	});
+});
+
 describe('Edge Function shared copies', () => {
 	// supabase/functions/_shared holds copies for Deno; they must match src/lib.
-	for (const f of ['matching.ts', 'openlibrary.ts', 'matchJob.ts']) {
+	for (const f of ['matching.ts', 'openlibrary.ts', 'matchJob.ts', 'googlebooks.ts', 'isbn.ts']) {
 		it(`${f} is in sync (run npm run sync:functions)`, () => {
 			const src = readFileSync(`src/lib/${f}`, 'utf8');
 			const copy = readFileSync(`supabase/functions/_shared/${f}`, 'utf8');

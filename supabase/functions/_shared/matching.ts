@@ -75,7 +75,8 @@ export function matchPatch(book: MatchableBook, r: BookResult | null, now: strin
 	} = { ol_checked_at: now };
 	if (!r) return patch;
 	if (!book.cover_url && r.coverUrl) patch.cover_url = r.coverUrl;
-	if (!book.open_library_id) patch.open_library_id = r.externalId;
+	// Only Open Library IDs belong in open_library_id (Google results are "google:…").
+	if (!book.open_library_id && r.externalId.startsWith('/')) patch.open_library_id = r.externalId;
 	if (!book.total_pages && r.pages) patch.total_pages = r.pages;
 	return patch;
 }

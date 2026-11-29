@@ -4,7 +4,7 @@
 // if the copies drift, so run this after editing those files.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const files = ['matching.ts', 'openlibrary.ts', 'matchJob.ts'];
+const files = ['matching.ts', 'openlibrary.ts', 'matchJob.ts', 'googlebooks.ts', 'isbn.ts'];
 mkdirSync('supabase/functions/_shared', { recursive: true });
 for (const f of files) {
 	const src = readFileSync(`src/lib/${f}`, 'utf8');

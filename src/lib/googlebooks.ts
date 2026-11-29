@@ -42,17 +42,34 @@ export function fromVolume(v: Volume): BookResult | null {
 	};
 }
 
+/**
+ * A Google Books query for one edition, or a title + author as quoted phrases
+ * (`intitle:` alone covers only the next word). The subtitle and a series
+ * suffix are dropped: Goodreads titles carry them, Google's often don't.
+ */
+export function googleQuery(
+	q: { isbn: string } | { title: string; author: string | null }
+): string {
+	if ('isbn' in q) return `isbn:${q.isbn}`;
+	const clean = (s: string) => s.replace(/"/g, ' ').replace(/\s+/g, ' ').trim();
+	const title = clean(q.title.replace(/\s*\([^)]*#\s*\d+[^)]*\)\s*$/, '').split(/[:–—]/)[0]);
+	return q.author ? `intitle:"${title}" inauthor:"${clean(q.author)}"` : `intitle:"${title}"`;
+}
+
 export async function searchGoogle(
 	query: string,
 	key: string,
-	opts: { limit?: number; signal?: AbortSignal } = {}
+	opts: { limit?: number; signal?: AbortSignal; referer?: string } = {}
 ): Promise<BookResult[]> {
 	const url = new URL('https://www.googleapis.com/books/v1/volumes');
 	url.searchParams.set('q', query);
 	url.searchParams.set('maxResults', String(opts.limit ?? 8));
 	url.searchParams.set('printType', 'books');
 	url.searchParams.set('key', key);
-	const res = await fetch(url, { signal: opts.signal });
+	// Server-side callers send the app's site as the Referer, so the same
+	// website-restricted key works there (browsers send it themselves).
+	const headers: Record<string, string> = opts.referer ? { Referer: opts.referer } : {};
+	const res = await fetch(url, { signal: opts.signal, headers });
 	if (!res.ok) throw new Error(`Google Books search failed (${res.status})`);
 	const body = (await res.json()) as { items?: Volume[] };
 	return (body.items ?? []).map(fromVolume).filter((r): r is BookResult => r !== null);

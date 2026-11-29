@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lookupIsbn, type BookResult } from './openlibrary';
-import { fromVolume, googleCover } from './googlebooks';
+import { fromVolume, googleCover, googleQuery } from './googlebooks';
 import { mergeResults, rankByQuery } from './searchMerge';
 
 const ISBN = '9780306406157';
@@ -125,6 +125,15 @@ describe('Google Books', () => {
 			}
 		});
 		expect(r).toMatchObject({ isbn: ISBN, pages: null, coverUrl: null, author: null });
+	});
+	it('builds quoted title + author queries without subtitles or series', () => {
+		expect(googleQuery({ title: 'Situated: Find the People', author: 'Angela Duckworth' })).toBe(
+			'intitle:"Situated" inauthor:"Angela Duckworth"'
+		);
+		expect(
+			googleQuery({ title: 'Dungeon Crawler Carl (Dungeon Crawler Carl, #1)', author: null })
+		).toBe('intitle:"Dungeon Crawler Carl"');
+		expect(googleQuery({ isbn: ISBN })).toBe(`isbn:${ISBN}`);
 	});
 	it('skips a volume with no title', () => {
 		expect(fromVolume({ id: 'x', volumeInfo: {} })).toBeNull();

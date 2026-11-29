@@ -6,7 +6,7 @@
  * copy drifts.
  *
  * Works through a person's books that have no cover and haven't been checked,
- * paced for Open Library, until the batch time budget runs out. Each book is
+ * paced for Open Library (and the optional Google Books backup), until the batch time budget runs out. Each book is
  * saved as soon as it's checked, so stopping anywhere loses nothing.
  */
 import { matchPatch, pickMatch, type MatchableBook } from './matching.ts';
@@ -22,6 +22,13 @@ export interface MatchJobDeps {
 	countPending(): Promise<number>;
 	searchByIsbn(isbn: string): Promise<BookResult[]>;
 	searchByTitleAuthor(title: string, author: string | null): Promise<BookResult[]>;
+	/**
+	 * Optional backup source (Google Books), tried only when Open Library has no
+	 * confident match. `isbn` set → an ISBN lookup; otherwise title + author.
+	 */
+	searchBackup?(
+		q: { isbn: string } | { title: string; author: string | null }
+	): Promise<BookResult[]>;
 	sleep(ms: number): Promise<void>;
 	now(): number;
 }
@@ -42,6 +49,8 @@ export interface MatchJobResult {
 	remaining: number;
 	/** Set when Open Library kept failing; the batch stopped early without marking the book. */
 	error?: string;
+	/** Set when the backup source failed; it was skipped for the rest of the batch. */
+	backupError?: string;
 }
 
 export async function runMatchBatch(
@@ -53,6 +62,23 @@ export async function runMatchBatch(
 	const books = await deps.getPending(opts.batchSize ?? 120);
 	let processed = 0;
 	let covers = 0;
+	let backupError: string | undefined;
+
+	// The backup is best effort: if it errors (quota, bad key), skip it for the
+	// rest of the batch rather than stopping Open Library matching.
+	async function backup(
+		q: Parameters<NonNullable<MatchJobDeps['searchBackup']>>[0]
+	): Promise<BookResult[]> {
+		if (!deps.searchBackup || backupError) return [];
+		try {
+			return await deps.searchBackup(q);
+		} catch (e) {
+			backupError = (e as Error).message;
+			return [];
+		} finally {
+			await deps.sleep(opts.paceMs);
+		}
+	}
 
 	// Retries a lookup through transient failures (timeouts, rate limits).
 	async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -82,13 +108,26 @@ export async function runMatchBatch(
 				);
 				await deps.sleep(opts.paceMs);
 			}
+			if (!match && b.isbn) match = pickMatch(b, await backup({ isbn: b.isbn }), true);
+			if (!match) match = pickMatch(b, await backup({ title: b.title, author: b.author }), false);
 			const patch = matchPatch(b, match, new Date(deps.now()).toISOString());
 			await deps.save(b.id, patch);
 			processed++;
 			if (patch.cover_url) covers++;
 		}
 	} catch (e) {
-		return { processed, covers, remaining: await deps.countPending(), error: (e as Error).message };
+		return {
+			processed,
+			covers,
+			remaining: await deps.countPending(),
+			error: (e as Error).message,
+			...(backupError && { backupError })
+		};
 	}
-	return { processed, covers, remaining: await deps.countPending() };
+	return {
+		processed,
+		covers,
+		remaining: await deps.countPending(),
+		...(backupError && { backupError })
+	};
 }
