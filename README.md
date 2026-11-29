@@ -94,6 +94,8 @@ Versions are pinned exactly (`save-exact=true` in `.npmrc`). **Cinder** (`@lostg
 2. `npm install -E @lostgradient/cinder@<version>`
 3. `npm test && npm run check && npm run build`, then check each screen on a phone-sized window.
 
+**Known Cinder 0.30.0 gap:** ConfirmDialog renders Modal, Tooltip, Callout and Skeleton without loading their stylesheets, so `src/routes/+layout.svelte` imports those `…/styles` once. After upgrading Cinder, open a confirm dialog (Delete book) and check it's still a styled bottom sheet; drop the imports if Cinder has fixed it.
+
 Cinder needs a recent Svelte 5 (see its `peerDependencies`), so a Cinder upgrade may need a Svelte upgrade too.
 
 ## Checks
@@ -103,6 +105,10 @@ GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, 
 ## Backup
 
 Stats → **Export CSV** downloads every book and log as one CSV, one row per log. Supabase's free tier has no downloadable backups, so export now and then.
+
+## Side safe areas
+
+Some phones and foldables put the status bar and camera in a strip down one side, reported as a left/right safe-area inset. `--safe-left` / `--safe-right` in `src/app.css` (from `env(safe-area-inset-*)`, needing `viewport-fit=cover`) pad the page, and every `position: fixed` element (tab bar, undo message, Cinder's docked dialog sheet) is offset by them too. There's no device detection: upright phones report 0. To test, force `:root { --safe-right: 64px }` and check nothing sits in the strip or scrolls sideways.
 
 ## Dates
 

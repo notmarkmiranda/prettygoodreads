@@ -1,5 +1,14 @@
 <script lang="ts">
 	import '@lostgradient/cinder/styles';
+	// Cinder 0.30.0's ConfirmDialog renders Modal, Tooltip, Callout and Skeleton by
+	// importing their .svelte files directly, which skips their stylesheets. Load them
+	// once here or confirm dialogs render unstyled (re-check after upgrading Cinder).
+	import '@lostgradient/cinder/modal/styles';
+	import '@lostgradient/cinder/tooltip/styles';
+	import '@lostgradient/cinder/callout/styles';
+	import '@lostgradient/cinder/skeleton/styles';
+	import '@lostgradient/cinder/button/styles';
+	import '@lostgradient/cinder/input/styles';
 	import '../app.css';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { page } from '$app/state';

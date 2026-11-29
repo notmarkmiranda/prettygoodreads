@@ -20,7 +20,9 @@
 	/* Sits just above the bottom tab bar. */
 	.toast-slot {
 		position: fixed;
-		inset: auto 0 calc(4rem + env(safe-area-inset-bottom)) 0;
+		bottom: calc(4rem + env(safe-area-inset-bottom));
+		left: var(--safe-left);
+		right: var(--safe-right);
 		display: grid;
 		justify-items: center;
 		padding: 0 1rem;
