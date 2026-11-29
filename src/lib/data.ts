@@ -1,0 +1,130 @@
+import { db } from './supabase';
+import type { BookGoal, DayProgress, ISODate } from './progress';
+
+export type BookStatus = 'reading' | 'finished' | 'abandoned';
+
+export interface Book extends BookGoal {
+	id: string;
+	title: string;
+	author: string | null;
+	cover_url: string | null;
+	total_pages: number | null;
+	external_id: string | null;
+	status: BookStatus;
+	finished_on: ISODate | null;
+	created_at: string;
+}
+
+export interface Log {
+	id: string;
+	book_id: string;
+	logged_on: ISODate;
+	percent: number;
+	created_at: string;
+}
+
+/** A row of reading.daily_progress. `pages` is exact; sum it, then round. */
+export interface ProgressRow extends DayProgress {
+	book_id: string;
+	pages_read: number | null;
+	pages: number | null;
+}
+
+export type BookInput = Omit<Book, 'id' | 'created_at' | 'status' | 'finished_on'> & {
+	status?: BookStatus;
+};
+
+// numeric columns arrive as strings from PostgREST; normalise them.
+const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+function toBook(r: Record<string, unknown>): Book {
+	return {
+		...(r as unknown as Book),
+		start_percent: Number(r.start_percent),
+		goal_pace: n(r.goal_pace),
+		total_pages: n(r.total_pages)
+	};
+}
+
+function toProgress(r: Record<string, unknown>): ProgressRow {
+	return {
+		book_id: r.book_id as string,
+		logged_on: r.logged_on as string,
+		percent: Number(r.percent),
+		delta: Number(r.delta),
+		pages_read: n(r.pages_read),
+		pages: n(r.pages)
+	};
+}
+
+function check<T>(res: { data: T | null; error: { message: string } | null }): T {
+	if (res.error) throw new Error(res.error.message);
+	return res.data as T;
+}
+
+export async function listBooks(): Promise<Book[]> {
+	const rows = check(
+		await db().from('books').select('*').order('started_on', { ascending: false })
+	);
+	return rows.map(toBook);
+}
+
+export async function getBook(id: string): Promise<Book> {
+	return toBook(check(await db().from('books').select('*').eq('id', id).single()));
+}
+
+export async function listProgress(bookIds?: string[]): Promise<ProgressRow[]> {
+	let q = db().from('daily_progress').select('*').order('logged_on');
+	if (bookIds) q = q.in('book_id', bookIds);
+	return check(await q).map(toProgress);
+}
+
+export async function listLogs(bookId: string): Promise<Log[]> {
+	const rows = check(
+		await db()
+			.from('logs')
+			.select('*')
+			.eq('book_id', bookId)
+			.order('logged_on', { ascending: false })
+			.order('created_at', { ascending: false })
+	);
+	return rows.map((r: Record<string, unknown>) => ({
+		...(r as unknown as Log),
+		percent: Number(r.percent)
+	}));
+}
+
+export async function addLog(bookId: string, loggedOn: ISODate, percent: number): Promise<void> {
+	check(await db().from('logs').insert({ book_id: bookId, logged_on: loggedOn, percent }));
+}
+
+export async function updateLog(id: string, loggedOn: ISODate, percent: number): Promise<void> {
+	check(await db().from('logs').update({ logged_on: loggedOn, percent }).eq('id', id));
+}
+
+export async function deleteLog(id: string): Promise<void> {
+	check(await db().from('logs').delete().eq('id', id));
+}
+
+export async function createBook(input: BookInput): Promise<Book> {
+	return toBook(check(await db().from('books').insert(input).select('*').single()));
+}
+
+export async function updateBook(id: string, patch: Partial<BookInput>): Promise<void> {
+	check(await db().from('books').update(patch).eq('id', id));
+}
+
+export async function deleteBook(id: string): Promise<void> {
+	check(await db().from('books').delete().eq('id', id));
+}
+
+/** Group progress rows by book id. */
+export function byBook(rows: ProgressRow[]): Map<string, ProgressRow[]> {
+	const m = new Map<string, ProgressRow[]>();
+	for (const r of rows) {
+		const list = m.get(r.book_id) ?? [];
+		list.push(r);
+		m.set(r.book_id, list);
+	}
+	return m;
+}

@@ -1,11 +1,37 @@
 <script lang="ts">
 	import '@lostgradient/cinder/styles';
 	import '../app.css';
+	import Spinner from '@lostgradient/cinder/spinner';
+	import { page } from '$app/state';
+	import { auth, startAuth } from '#lib/auth.svelte.ts';
+	import SignIn from '#lib/components/SignIn.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	startAuth();
+
+	const tabs = [
+		{ href: '/', label: 'Reading' },
+		{ href: '/add', label: 'Add book' },
+		{ href: '/stats', label: 'Stats' }
+	];
+
+	const isActive = (href: string) =>
+		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
 </script>
 
-<main class="app">
-	{@render children()}
-</main>
+{#if !auth.ready}
+	<div class="center"><Spinner label="Loading" /></div>
+{:else if !auth.session}
+	<main class="app"><SignIn /></main>
+{:else}
+	<main class="app with-tabs">
+		{@render children()}
+	</main>
+	<nav class="tabs" aria-label="Main">
+		{#each tabs as tab (tab.href)}
+			<a href={tab.href} aria-current={isActive(tab.href) ? 'page' : undefined}>{tab.label}</a>
+		{/each}
+	</nav>
+{/if}

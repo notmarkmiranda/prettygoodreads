@@ -1,0 +1,198 @@
+<script lang="ts" module>
+	export interface BookFormValue {
+		title: string;
+		author: string;
+		cover_url: string | null;
+		external_id: string | null;
+		total_pages: number | null;
+		start_percent: number;
+		started_on: string;
+		goal_type: 'date' | 'pace' | null;
+		goal_date: string | null;
+		goal_pace: number | null;
+		due_date: string | null;
+	}
+</script>
+
+<script lang="ts">
+	import Button from '@lostgradient/cinder/button';
+	import Input from '@lostgradient/cinder/input';
+	import NumberInput from '@lostgradient/cinder/number-input';
+	import DatePicker from '@lostgradient/cinder/date-picker';
+	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
+	import Alert from '@lostgradient/cinder/alert';
+	import { addDays, daysBetween } from '#lib/progress.ts';
+	import { formatDate } from '#lib/format.ts';
+
+	interface Props {
+		value: BookFormValue;
+		submitLabel: string;
+		busy?: boolean;
+		onsubmit: (value: BookFormValue) => void;
+	}
+
+	let { value = $bindable(), submitLabel, busy = false, onsubmit }: Props = $props();
+
+	// Goal picker: quick day counts, a custom date, a pace, or none.
+	const QUICK_DAYS = [14, 20, 21];
+	type GoalChoice = 'days' | 'date' | 'pace' | 'none';
+
+	function initialChoice(): GoalChoice {
+		if (value.goal_type === 'pace') return 'pace';
+		if (value.goal_type === 'date' && value.goal_date) {
+			return QUICK_DAYS.includes(daysBetween(value.started_on, value.goal_date)) ? 'days' : 'date';
+		}
+		return 'none';
+	}
+
+	let choice = $state<GoalChoice>(initialChoice());
+	let days = $state(
+		value.goal_type === 'date' && value.goal_date
+			? daysBetween(value.started_on, value.goal_date)
+			: 20
+	);
+	let error = $state('');
+
+	// Keep goal_date in sync with the quick-pick day count and start date.
+	$effect(() => {
+		if (choice === 'days') {
+			value.goal_type = 'date';
+			value.goal_date = addDays(value.started_on, days);
+		} else if (choice === 'date') {
+			value.goal_type = 'date';
+			value.goal_date ??= addDays(value.started_on, 20);
+		} else if (choice === 'pace') {
+			value.goal_type = 'pace';
+			value.goal_pace ??= 5;
+		} else {
+			value.goal_type = null;
+		}
+	});
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		if (!value.title.trim()) return (error = 'Add a title.');
+		if (value.start_percent < 0 || value.start_percent > 100)
+			return (error = 'Starting percent must be 0–100.');
+		if (value.goal_type === 'date' && (!value.goal_date || value.goal_date <= value.started_on))
+			return (error = 'The goal date must be after the start date.');
+		if (value.goal_type === 'pace' && !(value.goal_pace && value.goal_pace > 0))
+			return (error = 'Set a pace above 0.');
+		onsubmit({
+			...value,
+			title: value.title.trim(),
+			goal_date: value.goal_type === 'date' ? value.goal_date : null,
+			goal_pace: value.goal_type === 'pace' ? value.goal_pace : null
+		});
+	}
+</script>
+
+<form class="book-form" onsubmit={submit}>
+	<Input id="title" label="Title" bind:value={value.title} required size="lg" />
+	<Input id="author" label="Author" bind:value={value.author} optional />
+
+	<div class="row">
+		<NumberInput
+			id="pages"
+			label="Total pages"
+			description="Kindle and print counts differ"
+			value={value.total_pages}
+			min={1}
+			onValueChange={(v) => (value.total_pages = v)}
+		/>
+		<NumberInput
+			id="start"
+			label="Starting at"
+			adornment="%"
+			value={value.start_percent}
+			min={0}
+			max={100}
+			onValueChange={(v) => (value.start_percent = v ?? 0)}
+		/>
+	</div>
+
+	<DatePicker id="started" label="Started" bind:value={value.started_on} />
+
+	<fieldset>
+		<SegmentedControl id="goal" label="Goal" selectionMode="single" bind:value={choice} fullWidth>
+			<Segment value="days">Days</Segment>
+			<Segment value="date">Date</Segment>
+			<Segment value="pace">Pace</Segment>
+			<Segment value="none">None</Segment>
+		</SegmentedControl>
+
+		{#if choice === 'days'}
+			<div class="quick">
+				{#each QUICK_DAYS as n (n)}
+					<Button
+						variant={days === n ? 'primary' : 'secondary'}
+						label={`${n} days`}
+						onclick={() => (days = n)}
+					/>
+				{/each}
+			</div>
+			<p class="muted">Finish by {formatDate(value.goal_date)}</p>
+		{:else if choice === 'date'}
+			<DatePicker
+				id="goal-date"
+				label="Finish by"
+				min={value.started_on}
+				value={value.goal_date ?? undefined}
+				onValueChange={(v: string | undefined) => (value.goal_date = v ?? null)}
+			/>
+		{:else if choice === 'pace'}
+			<NumberInput
+				id="pace"
+				label="Percent per day"
+				adornment="%/day"
+				step={0.5}
+				min={0.1}
+				max={100}
+				value={value.goal_pace}
+				onValueChange={(v) => (value.goal_pace = v)}
+			/>
+		{:else}
+			<p class="muted">No goal: the card shows an estimated finish from your recent pace.</p>
+		{/if}
+	</fieldset>
+
+	<DatePicker
+		id="due"
+		label="Library due date"
+		description="Optional. Warns when it's close or you're on track to miss it."
+		value={value.due_date ?? undefined}
+		onValueChange={(v: string | undefined) => (value.due_date = v ?? null)}
+	/>
+
+	{#if error}<Alert variant="danger">{error}</Alert>{/if}
+
+	<Button type="submit" variant="primary" size="lg" fullWidth loading={busy} label={submitLabel} />
+</form>
+
+<style>
+	.book-form {
+		display: grid;
+		gap: 1rem;
+	}
+	.row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.75rem;
+	}
+	fieldset {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.quick {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+	p {
+		margin: 0;
+	}
+</style>

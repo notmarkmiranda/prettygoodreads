@@ -1,2 +1,110 @@
-<h1>Pretty Good Reads</h1>
-<p>Currently reading will show up here.</p>
+<script lang="ts">
+	import Spinner from '@lostgradient/cinder/spinner';
+	import EmptyState from '@lostgradient/cinder/empty-state';
+	import Button from '@lostgradient/cinder/button';
+	import Alert from '@lostgradient/cinder/alert';
+	import BookCard from '#lib/components/BookCard.svelte';
+	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
+	import { formatDate } from '#lib/format.ts';
+	import { signOut } from '#lib/auth.svelte.ts';
+
+	let books = $state<Book[] | null>(null);
+	let progress = $state(new Map<string, ProgressRow[]>());
+	let error = $state('');
+
+	async function load() {
+		try {
+			const all = await listBooks();
+			const reading = all.filter((b) => b.status === 'reading');
+			progress = byBook(await listProgress(reading.map((b) => b.id)));
+			books = all;
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+	load();
+
+	const reading = $derived(books?.filter((b) => b.status === 'reading') ?? []);
+	const finished = $derived(
+		(books ?? [])
+			.filter((b) => b.status === 'finished')
+			.sort((a, b) => (b.finished_on ?? '').localeCompare(a.finished_on ?? ''))
+			.slice(0, 5)
+	);
+</script>
+
+<header class="bar">
+	<h1 class="page-title">Currently reading</h1>
+	<Button variant="ghost" size="sm" label="Sign out" onclick={signOut} />
+</header>
+
+{#if error}
+	<Alert variant="danger" heading="Couldn't load your books">{error}</Alert>
+{:else if books === null}
+	<div class="loading"><Spinner label="Loading books" /></div>
+{:else}
+	{#if reading.length === 0}
+		<EmptyState
+			title="Nothing in progress"
+			description="Add a book to start tracking."
+			kind="first-use"
+		>
+			<Button href="/add" variant="primary" label="Add a book" />
+		</EmptyState>
+	{:else}
+		<div class="cards">
+			{#each reading as book (book.id)}
+				<BookCard {book} days={progress.get(book.id) ?? []} />
+			{/each}
+		</div>
+	{/if}
+
+	{#if finished.length}
+		<h2>Recently finished</h2>
+		<ul class="finished">
+			{#each finished as book (book.id)}
+				<li>
+					<a href={`/book/${book.id}`}>{book.title}</a>
+					<span class="muted">{formatDate(book.finished_on)}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/if}
+
+<style>
+	.bar {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+	}
+	.cards {
+		display: grid;
+		gap: 1rem;
+	}
+	.loading {
+		display: grid;
+		place-items: center;
+		padding: 3rem;
+	}
+	h2 {
+		margin: 2rem 0 0.5rem;
+		font-size: 1.1rem;
+	}
+	.finished {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.finished li {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 0.75rem 0;
+		border-bottom: 1px solid var(--cinder-border-faint);
+	}
+	.finished a {
+		color: inherit;
+		text-decoration: none;
+	}
+</style>

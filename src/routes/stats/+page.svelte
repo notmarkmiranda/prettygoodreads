@@ -1,0 +1,156 @@
+<script lang="ts">
+	import Table from '@lostgradient/cinder/table';
+	import StatisticGroup from '@lostgradient/cinder/statistic-group';
+	import BarChart from '@lostgradient/cinder/bar-chart';
+	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
+	import Spinner from '@lostgradient/cinder/spinner';
+	import Alert from '@lostgradient/cinder/alert';
+	import { listBooks, listProgress, type Book, type ProgressRow } from '#lib/data.ts';
+	import { monthly, yearly, bestDay, perBook } from '#lib/stats.ts';
+	import { localToday } from '#lib/progress.ts';
+	import { formatDate, formatMonth, pct } from '#lib/format.ts';
+
+	let books = $state<Book[] | null>(null);
+	let days = $state<ProgressRow[]>([]);
+	let error = $state('');
+	let view = $state<'month' | 'year'>('month');
+
+	Promise.all([listBooks(), listProgress()])
+		.then(([b, d]) => {
+			days = d;
+			books = b;
+		})
+		.catch((e) => (error = (e as Error).message));
+
+	const months = $derived(books ? monthly(books, days) : []);
+	const years = $derived(books ? yearly(books, days) : []);
+	const best = $derived(bestDay(days));
+	const perBookStats = $derived(books ? perBook(books, days, localToday()) : []);
+	const allTime = $derived({
+		finished: books?.filter((b) => b.status === 'finished').length ?? 0,
+		pages: years.reduce((s, y) => s + y.pages, 0),
+		days: years.reduce((s, y) => s + y.daysLogged, 0)
+	});
+
+	// Oldest → newest for the chart.
+	const chartData = $derived(
+		[...months]
+			.reverse()
+			.map((m) => ({ month: formatMonth(m.period).replace(/ \d{4}$/, ''), pages: m.pages }))
+	);
+	const rows = $derived(view === 'month' ? months : years);
+	const fmtNum = (n: number) => n.toLocaleString();
+</script>
+
+<h1 class="page-title">Stats</h1>
+
+{#if error}
+	<Alert variant="danger">{error}</Alert>
+{:else if !books}
+	<Spinner label="Loading stats" />
+{:else}
+	<StatisticGroup label="All time" columns={2} variant="cards">
+		<StatisticGroup.Statistic label="Books finished" value={allTime.finished} />
+		<StatisticGroup.Statistic label="Pages read" value={allTime.pages} />
+		<StatisticGroup.Statistic label="Days logged" value={allTime.days} />
+		<StatisticGroup.Statistic
+			label="Best day"
+			value={best ? `${best.pages} pages` : '–'}
+			caption={best ? formatDate(best.date) : undefined}
+		/>
+	</StatisticGroup>
+
+	{#if chartData.length}
+		<section>
+			<BarChart
+				label="Pages read per month"
+				data={chartData}
+				categoryKey="month"
+				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
+				legendPosition="none"
+				height={200}
+			/>
+		</section>
+	{/if}
+
+	<section>
+		<SegmentedControl
+			id="period"
+			label="Group by"
+			labelVisible={false}
+			selectionMode="single"
+			bind:value={view}
+		>
+			<Segment value="month">Monthly</Segment>
+			<Segment value="year">Yearly</Segment>
+		</SegmentedControl>
+		<Table
+			caption={view === 'month' ? 'Monthly summary' : 'Yearly summary'}
+			density="condensed"
+			scrollable
+		>
+			<Table.Header>
+				<Table.Row>
+					<Table.HeaderCell>{view === 'month' ? 'Month' : 'Year'}</Table.HeaderCell>
+					<Table.HeaderCell align="right">Books</Table.HeaderCell>
+					<Table.HeaderCell align="right">Pages</Table.HeaderCell>
+					<Table.HeaderCell align="right">Days</Table.HeaderCell>
+					<Table.HeaderCell align="right">Pages/day</Table.HeaderCell>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each rows as r (r.period)}
+					<Table.Row>
+						<Table.Cell>{view === 'month' ? formatMonth(r.period) : r.period}</Table.Cell>
+						<Table.Cell align="right">{r.booksFinished}</Table.Cell>
+						<Table.Cell align="right">{fmtNum(r.pages)}</Table.Cell>
+						<Table.Cell align="right">{r.daysLogged}</Table.Cell>
+						<Table.Cell align="right">{r.avgPagesPerDay.toFixed(1)}</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table>
+	</section>
+
+	<section>
+		<Table caption="Per book" density="condensed" scrollable>
+			<Table.Header>
+				<Table.Row>
+					<Table.HeaderCell>Book</Table.HeaderCell>
+					<Table.HeaderCell>Started</Table.HeaderCell>
+					<Table.HeaderCell>Finished</Table.HeaderCell>
+					<Table.HeaderCell align="right">Days</Table.HeaderCell>
+					<Table.HeaderCell align="right">%/day</Table.HeaderCell>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each perBookStats as b (b.id)}
+					<Table.Row>
+						<Table.Cell><a href={`/book/${b.id}`}>{b.title}</a></Table.Cell>
+						<Table.Cell>{formatDate(b.startedOn)}</Table.Cell>
+						<Table.Cell>
+							{b.finishedOn
+								? formatDate(b.finishedOn)
+								: b.status === 'abandoned'
+									? 'Abandoned'
+									: 'Reading'}
+						</Table.Cell>
+						<Table.Cell align="right">{b.daysTaken ?? '–'}</Table.Cell>
+						<Table.Cell align="right">{pct(b.avgPercentPerDay, 1)}</Table.Cell>
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table>
+	</section>
+{/if}
+
+<style>
+	section {
+		display: grid;
+		gap: 0.75rem;
+		margin-top: 1.5rem;
+	}
+	a {
+		color: inherit;
+	}
+</style>

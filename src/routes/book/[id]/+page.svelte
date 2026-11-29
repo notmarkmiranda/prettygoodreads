@@ -1,0 +1,365 @@
+<script lang="ts">
+	import Button from '@lostgradient/cinder/button';
+	import Badge from '@lostgradient/cinder/badge';
+	import Progress from '@lostgradient/cinder/progress';
+	import NumberInput from '@lostgradient/cinder/number-input';
+	import DatePicker from '@lostgradient/cinder/date-picker';
+	import Alert from '@lostgradient/cinder/alert';
+	import Spinner from '@lostgradient/cinder/spinner';
+	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
+	import {
+		getBook,
+		listLogs,
+		listProgress,
+		updateBook,
+		updateLog,
+		deleteLog,
+		deleteBook,
+		type Book,
+		type Log,
+		type ProgressRow
+	} from '#lib/data.ts';
+	import { summarize, localToday, daysBetween } from '#lib/progress.ts';
+	import { formatDate, pct, plural } from '#lib/format.ts';
+
+	const id = page.params.id as string;
+
+	let book = $state<Book | null>(null);
+	let logs = $state<Log[]>([]);
+	let days = $state<ProgressRow[]>([]);
+	let error = $state('');
+	let editingBook = $state<BookFormValue | null>(null);
+	let editingLog = $state<{ id: string; date: string | undefined; percent: number | null } | null>(
+		null
+	);
+	let busy = $state(false);
+	let confirmDeleteLog = $state<Log | null>(null);
+	let confirmDeleteBook = $state(false);
+
+	async function load() {
+		try {
+			[book, logs, days] = await Promise.all([getBook(id), listLogs(id), listProgress([id])]);
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+	load();
+
+	const s = $derived(book ? summarize(book, days, localToday()) : null);
+	const pagesByDay = $derived(new Map(days.map((d) => [d.logged_on, d.pages_read])));
+	const daysTaken = $derived(
+		book ? daysBetween(book.started_on, book.finished_on ?? localToday()) + 1 : 0
+	);
+
+	async function run(fn: () => Promise<void>) {
+		busy = true;
+		error = '';
+		try {
+			await fn();
+			await load();
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	function startEditBook() {
+		if (!book) return;
+		editingBook = {
+			title: book.title,
+			author: book.author ?? '',
+			cover_url: book.cover_url,
+			external_id: book.external_id,
+			total_pages: book.total_pages,
+			start_percent: book.start_percent,
+			started_on: book.started_on,
+			goal_type: book.goal_type,
+			goal_date: book.goal_date,
+			goal_pace: book.goal_pace,
+			due_date: book.due_date
+		};
+	}
+
+	const saveBook = (v: BookFormValue) =>
+		run(async () => {
+			await updateBook(id, { ...v, author: v.author.trim() || null });
+			editingBook = null;
+		});
+
+	const saveLog = () =>
+		run(async () => {
+			const e = editingLog!;
+			if (e.percent === null || e.percent < 0 || e.percent > 100 || !e.date)
+				throw new Error('Enter a percent from 0 to 100 and a date.');
+			await updateLog(e.id, e.date, e.percent);
+			editingLog = null;
+		});
+
+	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
+</script>
+
+<a class="back" href="/">← Back</a>
+
+{#if !book && !error}
+	<Spinner label="Loading" />
+{:else if book && s}
+	{#if editingBook}
+		<h1 class="page-title">Edit book</h1>
+		<BookForm bind:value={editingBook} submitLabel="Save changes" {busy} onsubmit={saveBook} />
+		<Button variant="ghost" fullWidth label="Cancel" onclick={() => (editingBook = null)} />
+	{:else}
+		<header class="head">
+			{#if book.cover_url}<img class="cover big" src={book.cover_url} alt="" />{/if}
+			<div>
+				<h1 class="page-title">{book.title}</h1>
+				{#if book.author}<p class="muted">{book.author}</p>{/if}
+				<Badge
+					variant={book.status === 'finished'
+						? 'success'
+						: book.status === 'abandoned'
+							? 'neutral'
+							: 'info'}
+				>
+					{book.status === 'reading'
+						? 'Reading'
+						: book.status === 'finished'
+							? 'Finished'
+							: 'Abandoned'}
+				</Badge>
+			</div>
+		</header>
+
+		<Progress value={s.current} max={100} label={pct(s.current)} />
+
+		<dl class="facts">
+			<div>
+				<dt>Started</dt>
+				<dd>{formatDate(book.started_on)} at {pct(book.start_percent)}</dd>
+			</div>
+			{#if book.finished_on}<div>
+					<dt>Finished</dt>
+					<dd>{formatDate(book.finished_on)}</dd>
+				</div>{/if}
+			<div>
+				<dt>Days</dt>
+				<dd>{plural(daysTaken, 'day')}, {plural(days.length, 'day')} logged</dd>
+			</div>
+			<div>
+				<dt>Average</dt>
+				<dd>{pct(s.averagePace, 1)}/day</dd>
+			</div>
+			{#if book.total_pages}<div>
+					<dt>Pages</dt>
+					<dd>{book.total_pages}</dd>
+				</div>{/if}
+			{#if book.goal_type === 'date'}<div>
+					<dt>Goal</dt>
+					<dd>Finish by {formatDate(book.goal_date)}</dd>
+				</div>{/if}
+			{#if book.goal_type === 'pace'}<div>
+					<dt>Goal</dt>
+					<dd>{pct(book.goal_pace, 1)}/day</dd>
+				</div>{/if}
+			{#if book.due_date}<div>
+					<dt>Due back</dt>
+					<dd>{formatDate(book.due_date)}</dd>
+				</div>{/if}
+		</dl>
+
+		<div class="actions">
+			{#if book.status === 'reading'}
+				<Button href={`/book/${id}/log`} variant="primary" label="Log progress" />
+			{/if}
+			<Button variant="secondary" label="Edit book & goal" onclick={startEditBook} />
+			{#if book.status === 'reading'}
+				<Button
+					variant="ghost"
+					label="Mark abandoned"
+					loading={busy}
+					onclick={() => setStatus('abandoned')}
+				/>
+			{:else if book.status === 'abandoned'}
+				<Button
+					variant="ghost"
+					label="Reopen"
+					loading={busy}
+					onclick={() => setStatus('reading')}
+				/>
+			{/if}
+		</div>
+
+		<h2>Log history</h2>
+		{#if logs.length === 0}
+			<p class="muted">No logs yet.</p>
+		{:else}
+			<ul class="logs">
+				{#each logs as log (log.id)}
+					<li>
+						{#if editingLog?.id === log.id}
+							<div class="edit-log">
+								<DatePicker id={`d-${log.id}`} label="Date" bind:value={editingLog.date} />
+								<NumberInput
+									id={`p-${log.id}`}
+									label="Percent"
+									adornment="%"
+									min={0}
+									max={100}
+									value={editingLog.percent}
+									onValueChange={(v) => editingLog && (editingLog.percent = v)}
+								/>
+								<div class="row-actions">
+									<Button
+										size="sm"
+										variant="primary"
+										label="Save"
+										loading={busy}
+										onclick={saveLog}
+									/>
+									<Button
+										size="sm"
+										variant="ghost"
+										label="Cancel"
+										onclick={() => (editingLog = null)}
+									/>
+								</div>
+							</div>
+						{:else}
+							<span class="date">{formatDate(log.logged_on)}</span>
+							<strong>{pct(log.percent)}</strong>
+							<span class="muted">
+								{#if pagesByDay.get(log.logged_on) !== undefined}{pagesByDay.get(log.logged_on)} pp{/if}
+							</span>
+							<span class="row-actions">
+								<Button
+									size="sm"
+									variant="ghost"
+									label="Edit"
+									onclick={() =>
+										(editingLog = { id: log.id, date: log.logged_on, percent: log.percent })}
+								/>
+								<Button
+									size="sm"
+									variant="ghost-danger"
+									label="Delete"
+									onclick={() => (confirmDeleteLog = log)}
+								/>
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<div class="danger-zone">
+			<Button
+				variant="soft-danger"
+				label="Delete book"
+				onclick={() => (confirmDeleteBook = true)}
+			/>
+		</div>
+	{/if}
+{/if}
+
+{#if error}<Alert variant="danger">{error}</Alert>{/if}
+
+<ConfirmDialog
+	open={confirmDeleteLog !== null}
+	title="Delete this log?"
+	description={confirmDeleteLog
+		? `${pct(confirmDeleteLog.percent)} on ${formatDate(confirmDeleteLog.logged_on)}`
+		: ''}
+	confirmLabel="Delete"
+	destructive
+	onConfirm={() => {
+		const log = confirmDeleteLog!;
+		confirmDeleteLog = null;
+		run(() => deleteLog(log.id));
+	}}
+	onCancel={() => (confirmDeleteLog = null)}
+/>
+
+<ConfirmDialog
+	bind:open={confirmDeleteBook}
+	title="Delete this book?"
+	description="This removes the book and all of its logs. It can't be undone."
+	confirmLabel="Delete book"
+	destructive
+	onConfirm={async () => {
+		await deleteBook(id);
+		await goto('/');
+	}}
+/>
+
+<style>
+	.back {
+		display: inline-block;
+		padding: 0.5rem 0;
+		color: var(--cinder-text-muted);
+		text-decoration: none;
+	}
+	.head {
+		display: flex;
+		gap: 1rem;
+		align-items: flex-start;
+		margin-bottom: 1rem;
+	}
+	.head p {
+		margin: -0.75rem 0 0.5rem;
+	}
+	.cover.big {
+		width: 5rem;
+	}
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		gap: 0.75rem;
+		margin: 1rem 0;
+	}
+	.facts dt {
+		font-size: var(--cinder-text-sm);
+		color: var(--cinder-text-muted);
+	}
+	.facts dd {
+		margin: 0;
+		font-weight: 600;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	h2 {
+		margin: 2rem 0 0.5rem;
+		font-size: 1.1rem;
+	}
+	.logs {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.logs li {
+		display: grid;
+		grid-template-columns: 4.5rem 3.5rem 1fr auto;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.4rem 0;
+		border-bottom: 1px solid var(--cinder-border-faint);
+		font-variant-numeric: tabular-nums;
+	}
+	.edit-log {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.row-actions {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.danger-zone {
+		margin-top: 2rem;
+	}
+</style>
