@@ -17,6 +17,7 @@ export default defineConfig({
 			{
 				kit: { adapterFallback: 'index.html', spa: true },
 				registerType: 'autoUpdate',
+				injectRegister: false, // registered in src/app.html from the site root
 				manifest: {
 					name: 'Pretty Good Reads',
 					short_name: 'Reads',

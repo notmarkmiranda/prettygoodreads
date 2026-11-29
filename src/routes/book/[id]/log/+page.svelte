@@ -73,6 +73,7 @@
 				label="Where are you now?"
 				adornment="%"
 				size="lg"
+				commitWhileTyping
 				min={0}
 				max={100}
 				value={percent}
@@ -118,6 +119,10 @@
 		display: grid;
 		gap: 1rem;
 		margin-top: 1rem;
+	}
+	.big :global(.cinder-number-input),
+	.big :global(input) {
+		width: 100%;
 	}
 	.big :global(input) {
 		font-size: 2.5rem;

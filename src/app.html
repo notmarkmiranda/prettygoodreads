@@ -10,7 +10,10 @@
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
-		<script src="%sveltekit.assets%/registerSW.js" defer></script>
+		<script>
+			// Register from the site root so nested routes (/book/…) share one service worker.
+			if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' });
+		</script>
 		<title>Pretty Good Reads</title>
 		%sveltekit.head%
 	</head>

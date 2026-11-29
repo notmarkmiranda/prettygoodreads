@@ -5,6 +5,7 @@ const fmt = (opts: Intl.DateTimeFormatOptions) =>
 const short = fmt({ month: 'short', day: 'numeric' });
 const withYear = fmt({ month: 'short', day: 'numeric', year: 'numeric' });
 const monthYear = fmt({ month: 'long', year: 'numeric' });
+const monthYearShort = fmt({ month: 'short', year: 'numeric' });
 
 const asDate = (d: ISODate) => new Date(`${d}T00:00:00Z`);
 
@@ -18,6 +19,11 @@ export function formatDate(d: ISODate | null | undefined): string {
 /** "November 2026" from "2026-11". */
 export function formatMonth(ym: string): string {
 	return monthYear.format(asDate(`${ym}-01`));
+}
+
+/** "Nov 2026" from "2026-11". */
+export function formatMonthShort(ym: string): string {
+	return monthYearShort.format(asDate(`${ym}-01`));
 }
 
 /** 18 → "18%", 3.7313 → "3.7%". */

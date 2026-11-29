@@ -8,7 +8,7 @@
 	import { listBooks, listProgress, type Book, type ProgressRow } from '#lib/data.ts';
 	import { monthly, yearly, bestDay, perBook } from '#lib/stats.ts';
 	import { localToday } from '#lib/progress.ts';
-	import { formatDate, formatMonth, pct } from '#lib/format.ts';
+	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
 
 	let books = $state<Book[] | null>(null);
 	let days = $state<ProgressRow[]>([]);
@@ -68,12 +68,14 @@
 				categoryKey="month"
 				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
 				legendPosition="none"
+				yAxis={{ tickCount: 2 }}
 				height={200}
 			/>
 		</section>
 	{/if}
 
 	<section>
+		<h2>Summary</h2>
 		<SegmentedControl
 			id="period"
 			label="Group by"
@@ -87,7 +89,8 @@
 		<Table
 			caption={view === 'month' ? 'Monthly summary' : 'Yearly summary'}
 			density="condensed"
-			scrollable
+			fit
+			stackBelow={false}
 		>
 			<Table.Header>
 				<Table.Row>
@@ -95,13 +98,13 @@
 					<Table.HeaderCell align="right">Books</Table.HeaderCell>
 					<Table.HeaderCell align="right">Pages</Table.HeaderCell>
 					<Table.HeaderCell align="right">Days</Table.HeaderCell>
-					<Table.HeaderCell align="right">Pages/day</Table.HeaderCell>
+					<Table.HeaderCell align="right">Avg/day</Table.HeaderCell>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
 				{#each rows as r (r.period)}
 					<Table.Row>
-						<Table.Cell>{view === 'month' ? formatMonth(r.period) : r.period}</Table.Cell>
+						<Table.Cell>{view === 'month' ? formatMonthShort(r.period) : r.period}</Table.Cell>
 						<Table.Cell align="right">{r.booksFinished}</Table.Cell>
 						<Table.Cell align="right">{fmtNum(r.pages)}</Table.Cell>
 						<Table.Cell align="right">{r.daysLogged}</Table.Cell>
@@ -113,7 +116,8 @@
 	</section>
 
 	<section>
-		<Table caption="Per book" density="condensed" scrollable>
+		<h2>Per book</h2>
+		<Table caption="Per book" density="condensed" fit>
 			<Table.Header>
 				<Table.Row>
 					<Table.HeaderCell>Book</Table.HeaderCell>
@@ -126,7 +130,7 @@
 			<Table.Body>
 				{#each perBookStats as b (b.id)}
 					<Table.Row>
-						<Table.Cell><a href={`/book/${b.id}`}>{b.title}</a></Table.Cell>
+						<Table.Cell as="th"><a href={`/book/${b.id}`}>{b.title}</a></Table.Cell>
 						<Table.Cell>{formatDate(b.startedOn)}</Table.Cell>
 						<Table.Cell>
 							{b.finishedOn
@@ -152,5 +156,9 @@
 	}
 	a {
 		color: inherit;
+	}
+	h2 {
+		margin: 0;
+		font-size: 1.1rem;
 	}
 </style>

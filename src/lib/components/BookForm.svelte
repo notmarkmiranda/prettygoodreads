@@ -94,6 +94,7 @@
 
 	<div class="row">
 		<NumberInput
+			commitWhileTyping
 			id="pages"
 			label="Total pages"
 			description="Kindle and print counts differ"
@@ -102,6 +103,7 @@
 			onValueChange={(v) => (value.total_pages = v)}
 		/>
 		<NumberInput
+			commitWhileTyping
 			id="start"
 			label="Starting at"
 			adornment="%"
@@ -143,6 +145,7 @@
 			/>
 		{:else if choice === 'pace'}
 			<NumberInput
+				commitWhileTyping
 				id="pace"
 				label="Percent per day"
 				adornment="%/day"

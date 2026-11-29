@@ -133,7 +133,10 @@
 			</div>
 		</header>
 
-		<Progress value={s.current} max={100} label={pct(s.current)} />
+		<div class="progress-row">
+			<Progress value={s.current} max={100} ariaLabel="Progress" />
+			<strong>{pct(s.current)}</strong>
+		</div>
 
 		<dl class="facts">
 			<div>
@@ -205,6 +208,7 @@
 								<NumberInput
 									id={`p-${log.id}`}
 									label="Percent"
+									commitWhileTyping
 									adornment="%"
 									min={0}
 									max={100}
@@ -312,6 +316,13 @@
 	}
 	.cover.big {
 		width: 5rem;
+	}
+	.progress-row {
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 0.75rem;
+		align-items: center;
+		font-size: 1.25rem;
 	}
 	.facts {
 		display: grid;
