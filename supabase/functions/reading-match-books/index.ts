@@ -2,8 +2,9 @@
 //
 // Called by the app with the person's sign-in token. Replies right away, then
 // matches that person's books (no cover, not yet checked) against Open Library,
-// with Google Books as a backup when GOOGLE_BOOKS_KEY is set, in ~100-second batches, starting its own next batch until none remain. The
-// phone can lock; if a chain ever breaks, the app calls this again on next open.
+// with Google Books as a backup when GOOGLE_BOOKS_KEY is set, in ~100-second
+// batches, starting its own next batch until none remain. The phone can lock;
+// if a chain ever breaks, the app calls this again on next open.
 //
 // Uses the project's built-in service role (Supabase provides it to functions;
 // it never reaches the app), but only ever reads or writes books belonging to

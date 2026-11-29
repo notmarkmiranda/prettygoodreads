@@ -5,8 +5,9 @@
  * copy drifts.
  *
  * Works through a person's books that have no cover and haven't been checked,
- * paced for Open Library (and the optional Google Books backup), until the batch time budget runs out. Each book is
- * saved as soon as it's checked, so stopping anywhere loses nothing.
+ * paced for Open Library (and the optional Google Books backup), until the
+ * batch time budget runs out. Each book is saved as soon as it's checked, so
+ * stopping anywhere loses nothing.
  */
 import { matchPatch, pickMatch, type MatchableBook } from './matching.ts';
 import type { BookResult } from './openlibrary.ts';
