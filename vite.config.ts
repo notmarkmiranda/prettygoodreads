@@ -1,0 +1,62 @@
+import { defineConfig } from 'vitest/config';
+import adapter from '@sveltejs/adapter-static';
+import { withPwa } from '@vite-pwa/sveltekit';
+
+export default defineConfig({
+	plugins: [
+		withPwa(
+			{
+				compilerOptions: {
+					// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
+					runes: ({ filename }) =>
+						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+				},
+				// Browser-only SPA: every route falls back to index.html (see src/routes/+layout.ts).
+				adapter: adapter({ fallback: 'index.html' })
+			},
+			{
+				kit: { adapterFallback: 'index.html', spa: true },
+				registerType: 'autoUpdate',
+				manifest: {
+					name: 'Pretty Good Reads',
+					short_name: 'Reads',
+					description: 'Personal reading progress tracker',
+					start_url: '/',
+					scope: '/',
+					display: 'standalone',
+					background_color: '#faf7f2',
+					theme_color: '#7a3e1d',
+					icons: [
+						{ src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+						{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+						{
+							src: '/icons/icon-512-maskable.png',
+							sizes: '512x512',
+							type: 'image/png',
+							purpose: 'maskable'
+						}
+					]
+				},
+				workbox: {
+					globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+					// Browser-only SPA: nothing is prerendered, so the plugin's default prerendered/ glob is empty.
+					globStrict: false
+				}
+			}
+		)
+	],
+	test: {
+		expect: { requireAssertions: true },
+		projects: [
+			{
+				extends: './vite.config.ts',
+				test: {
+					name: 'server',
+					environment: 'node',
+					include: ['src/**/*.{test,spec}.{js,ts}'],
+					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+				}
+			}
+		]
+	}
+});
