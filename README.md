@@ -57,6 +57,10 @@ Stats sum the view's exact `pages` column and round once at the end. Summing the
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
 
+## Deploy
+
+Hosted on Vercel at https://prettygoodreads.vercel.app. Every push to the production branch deploys. `vercel.json` builds the static app into `build/` and rewrites every route to `index.html`. The project needs `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set in Vercel; both are public values.
+
 ## Scripts
 
 | Command         | What it does                                               |
