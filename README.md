@@ -70,6 +70,24 @@ Hosted on Vercel at https://prettygoodreads.vercel.app. Every push to the produc
 | `npm test`      | Unit tests (goal and status math in `src/lib/progress.ts`) |
 | `npm run check` | Type check                                                 |
 
+## Dependencies
+
+Versions are pinned exactly (`save-exact=true` in `.npmrc`). **Cinder** (`@lostgradient/cinder`) is pre-1.0 and its releases sometimes remove or rename imports, so upgrade it on its own, never in a bulk update:
+
+1. Read its release notes for changes between the pinned version and the new one.
+2. `npm install -E @lostgradient/cinder@<version>`
+3. `npm test && npm run check && npm run build`, then check each screen on a phone-sized window.
+
+Cinder needs a recent Svelte 5 (see its `peerDependencies`), so a Cinder upgrade may need a Svelte upgrade too.
+
+## Checks
+
+GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, format check and a build on every push and pull request. Production deploys from `main`, so merge only when the check is green.
+
+## Backup
+
+Stats → **Export CSV** downloads every book and log as one CSV, one row per log. Supabase's free tier has no downloadable backups, so export now and then.
+
 ## Dates
 
 Logs and start dates are always sent as the **device's local date**. The database `current_date` default runs in UTC and is only a fallback.

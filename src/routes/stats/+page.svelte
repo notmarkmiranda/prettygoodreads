@@ -5,7 +5,9 @@
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import Alert from '@lostgradient/cinder/alert';
-	import { listBooks, listProgress, type Book, type ProgressRow } from '#lib/data.ts';
+	import Button from '@lostgradient/cinder/button';
+	import { listBooks, listProgress, listAllLogs, type Book, type ProgressRow } from '#lib/data.ts';
+	import { toCsv, downloadCsv } from '#lib/export.ts';
 	import { monthly, yearly, bestDay, perBook } from '#lib/stats.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
@@ -14,6 +16,22 @@
 	let days = $state<ProgressRow[]>([]);
 	let error = $state('');
 	let view = $state<'month' | 'year'>('month');
+	let exporting = $state(false);
+	let exportError = $state('');
+
+	// Fresh data at click time, so the backup is never stale.
+	async function exportCsv() {
+		exporting = true;
+		exportError = '';
+		try {
+			const [b, logs] = await Promise.all([listBooks(), listAllLogs()]);
+			downloadCsv(`pretty-good-reads-${localToday()}.csv`, toCsv(b, logs));
+		} catch (e) {
+			exportError = (e as Error).message;
+		} finally {
+			exporting = false;
+		}
+	}
 
 	Promise.all([listBooks(), listProgress()])
 		.then(([b, d]) => {
@@ -146,6 +164,20 @@
 			</Table.Body>
 		</Table>
 	</section>
+	<section class="export">
+		<h2>Backup</h2>
+		<p class="muted">
+			Download every book and log as a CSV you can open in Numbers, Excel or Google Sheets.
+		</p>
+		<Button
+			variant="secondary"
+			fullWidth
+			loading={exporting}
+			label="Export CSV"
+			onclick={exportCsv}
+		/>
+		{#if exportError}<Alert variant="danger">{exportError}</Alert>{/if}
+	</section>
 {/if}
 
 <style>
@@ -156,6 +188,9 @@
 	}
 	a {
 		color: inherit;
+	}
+	.export p {
+		margin: 0;
 	}
 	h2 {
 		margin: 0;

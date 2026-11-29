@@ -94,6 +94,29 @@ export async function listLogs(bookId: string): Promise<Log[]> {
 	}));
 }
 
+/** Every log for the signed-in user (for the CSV export). Paged past PostgREST's 1,000-row cap. */
+export async function listAllLogs(): Promise<Log[]> {
+	const PAGE = 1000;
+	const out: Log[] = [];
+	for (let from = 0; ; from += PAGE) {
+		const rows = check(
+			await db()
+				.from('logs')
+				.select('*')
+				.order('logged_on')
+				.order('id')
+				.range(from, from + PAGE - 1)
+		);
+		out.push(
+			...rows.map((r: Record<string, unknown>) => ({
+				...(r as unknown as Log),
+				percent: Number(r.percent)
+			}))
+		);
+		if (rows.length < PAGE) return out;
+	}
+}
+
 export async function addLog(bookId: string, loggedOn: ISODate, percent: number): Promise<void> {
 	check(await db().from('logs').insert({ book_id: bookId, logged_on: loggedOn, percent }));
 }

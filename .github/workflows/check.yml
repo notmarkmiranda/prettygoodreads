@@ -1,0 +1,34 @@
+name: Check
+
+# Runs on every push and pull request. Vercel deploys production from main,
+# so a red check here means: don't merge.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Publishable values only; the build inlines them. No secrets needed.
+      PUBLIC_SUPABASE_URL: https://example.supabase.co
+      PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Type check
+        run: npm run check
+      - name: Format check
+        run: npm run lint
+      - name: Build
+        run: npm run build
