@@ -1,6 +1,5 @@
 <script lang="ts">
 	import StatisticGroup from '@lostgradient/cinder/statistic-group';
-	import Table from '@lostgradient/cinder/table';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import Alert from '@lostgradient/cinder/alert';
 	import { db } from '#lib/supabase.ts';
@@ -96,38 +95,48 @@
 
 	<section>
 		<h2>Users</h2>
-		<Table caption="Users" density="condensed" fit>
-			<Table.Header>
-				<Table.Row>
-					<Table.HeaderCell>User</Table.HeaderCell>
-					<Table.HeaderCell>Joined</Table.HeaderCell>
-					<Table.HeaderCell>Last log</Table.HeaderCell>
-					<Table.HeaderCell align="right">Reading</Table.HeaderCell>
-					<Table.HeaderCell align="right">Finished</Table.HeaderCell>
-					<Table.HeaderCell align="right">Up next</Table.HeaderCell>
-					<Table.HeaderCell align="right">Logs</Table.HeaderCell>
-					<Table.HeaderCell align="right">Days (30d)</Table.HeaderCell>
-					<Table.HeaderCell align="right">Pages (30d)</Table.HeaderCell>
-					<Table.HeaderCell>Holds</Table.HeaderCell>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each users as u (u.user_id)}
-					<Table.Row>
-						<Table.Cell as="th">{u.email}</Table.Cell>
-						<Table.Cell>{formatDate(u.joined_on)}</Table.Cell>
-						<Table.Cell>{lastSeen(u)}</Table.Cell>
-						<Table.Cell align="right">{u.reading}</Table.Cell>
-						<Table.Cell align="right">{u.finished}</Table.Cell>
-						<Table.Cell align="right">{u.up_next}</Table.Cell>
-						<Table.Cell align="right">{u.logs}</Table.Cell>
-						<Table.Cell align="right">{u.days_logged_30d}</Table.Cell>
-						<Table.Cell align="right">{u.pages_30d}</Table.Cell>
-						<Table.Cell>{u.library_holds ? 'On' : 'Off'}</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table>
+		<ul class="users">
+			{#each users as u (u.user_id)}
+				<li class="user">
+					<div class="who">
+						<strong class="email">{u.email}</strong>
+						<span class="muted">
+							Joined {formatDate(u.joined_on)} · Last log {lastSeen(u).toLowerCase()}
+						</span>
+					</div>
+					<dl class="nums">
+						<div>
+							<dt>Reading</dt>
+							<dd>{u.reading}</dd>
+						</div>
+						<div>
+							<dt>Finished</dt>
+							<dd>{u.finished}</dd>
+						</div>
+						<div>
+							<dt>Up next</dt>
+							<dd>{u.up_next}</dd>
+						</div>
+						<div>
+							<dt>Logs</dt>
+							<dd>{u.logs}</dd>
+						</div>
+						<div>
+							<dt>Days, 30d</dt>
+							<dd>{u.days_logged_30d}</dd>
+						</div>
+						<div>
+							<dt>Pages, 30d</dt>
+							<dd>{u.pages_30d.toLocaleString()}</dd>
+						</div>
+						<div>
+							<dt>Holds</dt>
+							<dd>{u.library_holds ? 'On' : 'Off'}</dd>
+						</div>
+					</dl>
+				</li>
+			{/each}
+		</ul>
 		<p class="muted note">
 			Counts only. Book titles and reading details stay private to each person. Lists people who
 			have opened Pretty Good Reads, not every account in the shared Supabase project.
@@ -150,6 +159,47 @@
 	h2 {
 		margin: 0;
 		font-size: 1.1rem;
+	}
+	.users {
+		display: grid;
+		gap: 0.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.user {
+		display: grid;
+		gap: 0.75rem;
+		padding: 1rem;
+		border: 1px solid var(--cinder-border-muted);
+		border-radius: 0.75rem;
+		background: var(--cinder-surface-raised);
+	}
+	.who {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.email {
+		overflow-wrap: anywhere;
+	}
+	.who .muted {
+		font-size: var(--cinder-text-sm);
+	}
+	.nums {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+		gap: 0.75rem;
+		margin: 0;
+	}
+	.nums dt {
+		font-size: var(--cinder-text-xs);
+		color: var(--cinder-text-muted);
+	}
+	.nums dd {
+		margin: 0;
+		font-weight: 700;
+		font-size: 1.1rem;
+		font-variant-numeric: tabular-nums;
 	}
 	.note {
 		margin: 0;
