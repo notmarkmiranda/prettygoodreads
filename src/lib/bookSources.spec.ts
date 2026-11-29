@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { lookupIsbn, type BookResult } from './openlibrary';
+import { configureOpenLibrary, lookupIsbn, type BookResult } from './openlibrary';
 import { fromVolume, googleCover, googleQuery } from './googlebooks';
 import { mergeResults, rankByQuery } from './searchMerge';
 
@@ -86,6 +86,27 @@ describe('lookupIsbn', () => {
 					: json({})
 		);
 		expect(await lookupIsbn(ISBN, { importMissing: true })).toEqual([]);
+	});
+});
+
+describe('request time limit', () => {
+	it('gives every server-side Open Library request a timeout signal', async () => {
+		const signals: (AbortSignal | undefined)[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_u: URL | string, init?: RequestInit) => {
+				signals.push(init?.signal ?? undefined);
+				return json({ docs: [] });
+			})
+		);
+		configureOpenLibrary({ userAgent: 'test', timeoutMs: 15_000 });
+		try {
+			await lookupIsbn(ISBN);
+		} finally {
+			configureOpenLibrary({ userAgent: 'test' }); // back to no timeout for other tests
+		}
+		expect(signals.length).toBe(2);
+		expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
 	});
 });
 

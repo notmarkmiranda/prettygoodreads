@@ -29,7 +29,12 @@ const PACE_MS = 1_100; // ~1 Open Library request per second
 const LOCK_MS = 180_000; // one batch per person at a time
 const MAX_CHAIN = 200; // safety stop (~20,000 books)
 
-configureOpenLibrary({ userAgent: 'PrettyGoodReads/1.0 (personal reading tracker)' });
+const REQUEST_TIMEOUT_MS = 15_000; // a stalled request fails rather than hanging the batch
+
+configureOpenLibrary({
+	userAgent: 'PrettyGoodReads/1.0 (personal reading tracker)',
+	timeoutMs: REQUEST_TIMEOUT_MS
+});
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 const reading = () => admin.schema('reading');
@@ -106,7 +111,8 @@ async function runBatch(userId: string, chain: number) {
 					? (q) =>
 							searchGoogle(googleQuery(q), GOOGLE_KEY, {
 								limit: 'isbn' in q ? 3 : 5,
-								referer: APP_SITE
+								referer: APP_SITE,
+								signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 							})
 					: undefined,
 				sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -116,7 +122,7 @@ async function runBatch(userId: string, chain: number) {
 		);
 		remaining = result.remaining;
 		failed = !!result.error;
-		console.log(JSON.stringify({ chain, ...result }));
+		console.log(JSON.stringify({ chain, google: !!GOOGLE_KEY, ...result }));
 	} finally {
 		await releaseLock(userId, remaining === 0);
 	}

@@ -49,17 +49,26 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn';
 
 let requestHeaders: Record<string, string> = {};
+let timeoutMs = 0;
 
-/** Server-side only: identify the app to Open Library (browsers ignore User-Agent). */
-export function configureOpenLibrary(opts: { userAgent: string }) {
+/**
+ * Server-side only: identify the app to Open Library (browsers ignore
+ * User-Agent) and give each request a time limit, so a stalled request fails
+ * instead of hanging the batch.
+ */
+export function configureOpenLibrary(opts: { userAgent: string; timeoutMs?: number }) {
 	requestHeaders = { 'User-Agent': opts.userAgent };
+	timeoutMs = opts.timeoutMs ?? 0;
 }
+
+const withTimeout = (signal?: AbortSignal) =>
+	signal ?? (timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined);
 
 async function search(params: Record<string, string>, signal?: AbortSignal): Promise<BookResult[]> {
 	const url = new URL('https://openlibrary.org/search.json');
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 	url.searchParams.set('fields', FIELDS);
-	const res = await fetch(url, { signal, headers: requestHeaders });
+	const res = await fetch(url, { signal: withTimeout(signal), headers: requestHeaders });
 	if (!res.ok) throw new Error(`Open Library search failed (${res.status})`);
 	const body = (await res.json()) as { docs: Doc[] };
 	return body.docs.map((d) => ({
@@ -98,7 +107,7 @@ async function booksApi(isbn: string, signal?: AbortSignal): Promise<BookResult 
 	url.searchParams.set('bibkeys', `ISBN:${isbn}`);
 	url.searchParams.set('format', 'json');
 	url.searchParams.set('jscmd', 'data');
-	const res = await fetch(url, { signal, headers: requestHeaders });
+	const res = await fetch(url, { signal: withTimeout(signal), headers: requestHeaders });
 	if (!res.ok) throw new Error(`Open Library lookup failed (${res.status})`);
 	const e = ((await res.json()) as Record<string, BooksApiEntry>)[`ISBN:${isbn}`];
 	if (!e) return null;
@@ -132,7 +141,7 @@ export async function lookupIsbn(
 	if (found || !opts.importMissing) return found ? [found] : [];
 	try {
 		const res = await fetch(`https://openlibrary.org/isbn/${isbn}.json`, {
-			signal,
+			signal: withTimeout(signal),
 			headers: requestHeaders
 		});
 		if (!res.ok) return [];
