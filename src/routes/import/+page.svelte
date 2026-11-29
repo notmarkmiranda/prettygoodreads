@@ -9,6 +9,7 @@
 		parseGoodreads,
 		planImport,
 		isbnBackfill,
+		isbnBackfillGap,
 		toBookRow,
 		type GoodreadsBook,
 		type ImportStatus
@@ -46,6 +47,7 @@
 	// Books imported earlier that are missing an ISBN this export has.
 	const backfill = $derived(books ? isbnBackfill(books, existing) : []);
 	const doBackfill = $derived(fillIsbns && backfill.length > 0);
+	const gap = $derived(books ? isbnBackfillGap(books, existing) : null);
 	const plan = $derived(
 		basePlan && { ...basePlan, toImport: basePlan.toImport.filter((b) => !excluded.has(rowKey(b))) }
 	);
@@ -199,6 +201,14 @@
 				description="Fills in only missing ISBNs, matched by Goodreads ID. Helps Match books find covers."
 				bind:checked={fillIsbns}
 			/>
+		{/if}
+
+		{#if plan.toImport.length === 0 && backfill.length === 0 && gap && gap.missingInFile > 0}
+			<Alert variant="info">
+				Your Goodreads export has no ISBNs for {gap.missingInFile} of the books you already imported (common
+				for Kindle editions), so there are none to add.
+				<a href="/match">Match books</a> can still find covers by title and author.
+			</Alert>
 		{/if}
 
 		<p class="muted note">

@@ -6,8 +6,16 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { settings, loadSettings, saveSettings } from '#lib/settings.svelte.ts';
 	import { auth, signOut } from '#lib/auth.svelte.ts';
+	import { version } from '$app/env';
 
 	let error = $state('');
+	// SvelteKit's version is the build timestamp; show it as a readable date.
+	const buildLabel = /^\d{12,}$/.test(version)
+		? new Date(Number(version)).toLocaleString(undefined, {
+				dateStyle: 'medium',
+				timeStyle: 'short'
+			})
+		: version;
 	let saved = $state('');
 	loadSettings();
 
@@ -87,6 +95,9 @@
 		<p class="muted">Signed in as {auth.session?.user.email}</p>
 		<Button variant="secondary" label="Sign out" onclick={signOut} />
 	</section>
+
+	<!-- Which build this phone is running; the app caches itself for offline use. -->
+	<p class="muted version">Version {buildLabel}</p>
 {/if}
 
 <style>
@@ -106,6 +117,9 @@
 		display: flex;
 		gap: 0.5rem;
 		flex-wrap: wrap;
+	}
+	.version {
+		font-size: var(--cinder-text-xs);
 	}
 	.saved {
 		margin-bottom: 1rem;

@@ -261,3 +261,25 @@ export function isbnBackfill(
 	}
 	return out;
 }
+
+/**
+ * Why a re-import has no ISBNs to add, for a clear message: how many books from
+ * the file are already in the app (by Goodreads ID) without an ISBN, and how
+ * many of those the file itself has no ISBN for.
+ */
+export function isbnBackfillGap(
+	books: GoodreadsBook[],
+	existing: { external_id: string | null; isbn: string | null }[]
+): { missingInApp: number; missingInFile: number } {
+	const needIsbn = new Set(
+		existing.filter((b) => b.external_id && !b.isbn).map((b) => b.external_id)
+	);
+	let missingInApp = 0;
+	let missingInFile = 0;
+	for (const b of books) {
+		if (!b.goodreadsId || !needIsbn.has(goodreadsExternalId(b.goodreadsId))) continue;
+		missingInApp++;
+		if (!b.isbn) missingInFile++;
+	}
+	return { missingInApp, missingInFile };
+}

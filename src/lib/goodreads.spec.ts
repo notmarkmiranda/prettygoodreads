@@ -5,6 +5,7 @@ import {
 	GoodreadsFormatError,
 	parseGoodreads,
 	isbnBackfill,
+	isbnBackfillGap,
 	planImport,
 	shelfStatus,
 	toBookRow
@@ -165,5 +166,17 @@ describe('isbnBackfill', () => {
 			{ id: 'd', external_id: null, isbn: null }
 		];
 		expect(isbnBackfill(books, existing)).toEqual([{ id: 'a', isbn: '9780593135204' }]);
+	});
+});
+
+describe('isbnBackfillGap', () => {
+	it('counts imported books missing an ISBN that the file has none for either', () => {
+		const books = parseGoodreads(CSV);
+		const existing = [
+			{ external_id: 'goodreads:54493401', isbn: null }, // file has ISBN
+			{ external_id: 'goodreads:42036538', isbn: null }, // file ISBN is empty
+			{ external_id: 'goodreads:60784644', isbn: null } // file has no ISBN column value
+		];
+		expect(isbnBackfillGap(books, existing)).toEqual({ missingInApp: 3, missingInFile: 2 });
 	});
 });
