@@ -229,6 +229,7 @@ export function toBookRow(b: GoodreadsBook, today: ISODate) {
 		author: b.author,
 		total_pages: b.pages,
 		external_id: b.goodreadsId ? goodreadsExternalId(b.goodreadsId) : null,
+		isbn: b.isbn,
 		cover_url: null,
 		status,
 		start_percent: 0,
@@ -239,4 +240,24 @@ export function toBookRow(b: GoodreadsBook, today: ISODate) {
 		goal_pace: null,
 		due_date: null
 	};
+}
+
+/**
+ * Books already imported (matched by Goodreads ID) that are missing an ISBN the
+ * export has, so a re-import can fill them in without creating duplicates.
+ */
+export function isbnBackfill(
+	books: GoodreadsBook[],
+	existing: { id: string; external_id: string | null; isbn: string | null }[]
+): { id: string; isbn: string }[] {
+	const byGoodreadsId = new Map(
+		existing.filter((b) => b.external_id && !b.isbn).map((b) => [b.external_id!, b.id])
+	);
+	const out: { id: string; isbn: string }[] = [];
+	for (const b of books) {
+		if (!b.isbn || !b.goodreadsId) continue;
+		const id = byGoodreadsId.get(goodreadsExternalId(b.goodreadsId));
+		if (id) out.push({ id, isbn: b.isbn });
+	}
+	return out;
 }

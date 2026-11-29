@@ -61,9 +61,13 @@
 
 	<section>
 		<h2>Your data</h2>
-		<p class="muted">Bring in your Goodreads shelves, or back everything up as a CSV.</p>
+		<p class="muted">
+			Bring in your Goodreads shelves, find covers for books without one, or back everything up as a
+			CSV.
+		</p>
 		<div class="row">
 			<Button href="/import" variant="secondary" label="Import from Goodreads" />
+			<Button href="/match" variant="secondary" label="Match books (covers)" />
 			<Button href="/stats#backup" variant="ghost" label="Export CSV" />
 		</div>
 	</section>

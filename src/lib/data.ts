@@ -17,6 +17,10 @@ export interface Book extends BookGoal, HoldFields {
 	finished_on: ISODate | null;
 	/** 1..n priority among up-next books; null otherwise. */
 	up_next_rank: number | null;
+	isbn: string | null;
+	/** Matched Open Library work (external_id may hold a Goodreads ID). */
+	open_library_id: string | null;
+	ol_checked_at: string | null;
 	created_at: string;
 }
 
@@ -37,9 +41,19 @@ export interface ProgressRow extends DayProgress {
 
 export type BookInput = Omit<
 	Book,
-	'id' | 'created_at' | 'status' | 'finished_on' | 'track_by' | 'up_next_rank' | keyof HoldFields
+	| 'id'
+	| 'created_at'
+	| 'status'
+	| 'finished_on'
+	| 'track_by'
+	| 'up_next_rank'
+	| 'isbn'
+	| 'open_library_id'
+	| 'ol_checked_at'
+	| keyof HoldFields
 > &
-	Partial<HoldFields> & {
+	Partial<HoldFields> &
+	Partial<Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at'>> & {
 		track_by?: Book['track_by'];
 		status?: BookStatus;
 	};
@@ -59,6 +73,9 @@ function toBook(r: Record<string, unknown>): Book {
 		hold_expected_on: (r.hold_expected_on as string) ?? null,
 		hold_position: n(r.hold_position),
 		up_next_rank: n(r.up_next_rank),
+		isbn: (r.isbn as string) ?? null,
+		open_library_id: (r.open_library_id as string) ?? null,
+		ol_checked_at: (r.ol_checked_at as string) ?? null,
 		library_title_id: (r.library_title_id as string) ?? null
 	};
 }
@@ -185,6 +202,17 @@ export async function createBooks(rows: Partial<BookInput>[]): Promise<string[]>
 		ids.push(...data.map((r) => r.id));
 	}
 	return ids;
+}
+
+/** Fill missing ISBNs on many books in one call (Goodreads re-import). Returns how many changed. */
+export async function setIsbns(rows: { id: string; isbn: string }[]): Promise<number> {
+	let total = 0;
+	for (let i = 0; i < rows.length; i += 500) {
+		const { data, error } = await db().rpc('set_isbns', { p_rows: rows.slice(i, i + 500) });
+		if (error) throw new Error(error.message);
+		total += Number(data) || 0;
+	}
+	return total;
 }
 
 /** Delete many books by id (undoing an import). */

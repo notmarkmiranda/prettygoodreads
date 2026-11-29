@@ -132,14 +132,28 @@ describe('stats match the old Summary tab', () => {
 });
 
 describe('chartMonths', () => {
-	it('gives 12 unique, zero-filled months ending this month', () => {
-		const bars = chartMonths(monthly(books, days), '2026-11-29');
-		expect(bars).toHaveLength(12);
-		expect(new Set(bars.map((b) => b.month)).size).toBe(12);
-		expect(bars[0].month).toBe('Dec 25');
-		expect(bars.at(-1)).toEqual({ month: 'Nov 26', pages: 421 });
-		expect(bars.find((b) => b.month === 'Sep 26')?.pages).toBe(623);
-		expect(bars.find((b) => b.month === 'Jan 26')?.pages).toBe(0);
+	it('starts at the first month with reading (Sep for this history)', () => {
+		expect(chartMonths(monthly(books, days), '2026-11-29')).toEqual([
+			{ month: 'Sep', pages: 623 },
+			{ month: 'Oct', pages: 649 },
+			{ month: 'Nov', pages: 421 }
+		]);
+	});
+
+	it('caps at 12 months and zero-fills gaps', () => {
+		const ms = monthly(books, days);
+		const bars = chartMonths(ms, '2027-03-10');
+		expect(bars.map((b) => b.month)).toEqual([
+			'Sep 26',
+			'Oct 26',
+			'Nov 26',
+			'Dec 26',
+			'Jan 27',
+			'Feb 27',
+			'Mar 27'
+		]);
+		expect(bars.at(-1)!.pages).toBe(0);
+		expect(chartMonths(ms, '2028-01-10')).toHaveLength(12);
 	});
 
 	it('stays unique for histories spanning many years (the Tyler crash)', () => {
@@ -157,9 +171,7 @@ describe('chartMonths', () => {
 		expect(new Set(bars.map((b) => b.month)).size).toBe(bars.length);
 	});
 
-	it('uses plain month names within a single calendar year', () => {
-		const bars = chartMonths([], '2026-12-15');
-		expect(bars[0].month).toBe('Jan');
-		expect(bars.at(-1)!.month).toBe('Dec');
+	it('is empty with no history', () => {
+		expect(chartMonths([], '2026-12-15')).toEqual([]);
 	});
 });

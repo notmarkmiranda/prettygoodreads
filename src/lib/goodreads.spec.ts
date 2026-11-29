@@ -4,6 +4,7 @@ import {
 	goodreadsDate,
 	GoodreadsFormatError,
 	parseGoodreads,
+	isbnBackfill,
 	planImport,
 	shelfStatus,
 	toBookRow
@@ -135,6 +136,7 @@ describe('toBookRow', () => {
 			finished_on: '2026-09-09',
 			total_pages: 476,
 			external_id: 'goodreads:54493401',
+			isbn: '9780593135204',
 			goal_type: null
 		});
 	});
@@ -149,5 +151,19 @@ describe('toBookRow', () => {
 			started_on: '2026-11-25'
 		});
 		expect(toBookRow(wager, today)).toMatchObject({ status: 'up_next', finished_on: null });
+	});
+});
+
+describe('isbnBackfill', () => {
+	const books = parseGoodreads(CSV);
+
+	it('fills ISBNs on books imported earlier, matched by Goodreads ID', () => {
+		const existing = [
+			{ id: 'a', external_id: 'goodreads:54493401', isbn: null },
+			{ id: 'b', external_id: 'goodreads:58372390', isbn: '9780470620748' },
+			{ id: 'c', external_id: 'goodreads:42036538', isbn: null },
+			{ id: 'd', external_id: null, isbn: null }
+		];
+		expect(isbnBackfill(books, existing)).toEqual([{ id: 'a', isbn: '9780593135204' }]);
 	});
 });

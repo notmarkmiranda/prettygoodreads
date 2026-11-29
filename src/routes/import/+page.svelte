@@ -3,11 +3,12 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import Checkbox from '@lostgradient/cinder/checkbox';
 	import { goto } from '$app/navigation';
-	import { createBooks, deleteBooks, listBooks } from '#lib/data.ts';
+	import { createBooks, deleteBooks, listBooks, setIsbns, type Book } from '#lib/data.ts';
 	import {
 		GoodreadsFormatError,
 		parseGoodreads,
 		planImport,
+		isbnBackfill,
 		toBookRow,
 		type GoodreadsBook,
 		type ImportStatus
@@ -25,7 +26,8 @@
 
 	let fileName = $state('');
 	let books = $state<GoodreadsBook[] | null>(null);
-	let existing = $state<{ title: string; author: string | null; external_id: string | null }[]>([]);
+	let existing = $state<Book[]>([]);
+	let fillIsbns = $state(true);
 	let include = $state<Record<ImportStatus, boolean>>({
 		finished: true,
 		reading: true,
@@ -41,6 +43,9 @@
 	const rowKey = (b: GoodreadsBook) => `${b.goodreadsId}|${b.title}`;
 
 	const basePlan = $derived(books ? planImport(books, existing, include) : null);
+	// Books imported earlier that are missing an ISBN this export has.
+	const backfill = $derived(books ? isbnBackfill(books, existing) : []);
+	const doBackfill = $derived(fillIsbns && backfill.length > 0);
 	const plan = $derived(
 		basePlan && { ...basePlan, toImport: basePlan.toImport.filter((b) => !excluded.has(rowKey(b))) }
 	);
@@ -77,17 +82,23 @@
 	}
 
 	async function runImport() {
-		if (!plan || plan.toImport.length === 0) return;
+		if (!plan || (plan.toImport.length === 0 && !doBackfill)) return;
 		busy = true;
 		error = '';
 		try {
-			const today = localToday();
-			const ids = await createBooks(plan.toImport.map((b) => toBookRow(b, today)));
-			offerUndo(
-				`Imported ${ids.length} ${ids.length === 1 ? 'book' : 'books'} from Goodreads`,
-				() => deleteBooks(ids)
-			);
-			await goto('/');
+			const filled = doBackfill ? await setIsbns(backfill) : 0;
+			if (plan.toImport.length) {
+				const today = localToday();
+				const ids = await createBooks(plan.toImport.map((b) => toBookRow(b, today)));
+				const extra = filled ? `, added ISBNs to ${filled}` : '';
+				offerUndo(
+					`Imported ${ids.length} ${ids.length === 1 ? 'book' : 'books'} from Goodreads${extra}`,
+					() => deleteBooks(ids)
+				);
+				await goto('/');
+			} else {
+				await goto(`/match?isbns=${filled}`);
+			}
 		} catch (err) {
 			error = `Import failed: ${(err as Error).message}`;
 			busy = false;
@@ -181,6 +192,15 @@
 			{/if}
 		{/if}
 
+		{#if backfill.length}
+			<Checkbox
+				id="fill-isbns"
+				label={`Add ISBNs to ${backfill.length} ${backfill.length === 1 ? 'book' : 'books'} you already imported`}
+				description="Fills in only missing ISBNs, matched by Goodreads ID. Helps Match books find covers."
+				bind:checked={fillIsbns}
+			/>
+		{/if}
+
 		<p class="muted note">
 			Goodreads has no daily progress, so these books come in without logs. Finished books count
 			toward books finished, not pages or days. Ratings and reviews aren't imported.
@@ -191,10 +211,12 @@
 			size="lg"
 			fullWidth
 			loading={busy}
-			disabled={plan.toImport.length === 0}
+			disabled={plan.toImport.length === 0 && !doBackfill}
 			label={plan.toImport.length
 				? `Import ${plan.toImport.length} ${plan.toImport.length === 1 ? 'book' : 'books'}`
-				: 'Nothing new to import'}
+				: doBackfill
+					? `Add ${backfill.length} ISBNs`
+					: 'Nothing new to import'}
 			onclick={runImport}
 		/>
 	</section>

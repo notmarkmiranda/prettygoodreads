@@ -93,6 +93,12 @@ Logic and tests are in `src/lib/goodreads.ts`.
   select id from auth.users where email = '<their email>';
   ```
 
+## Matching books to Open Library
+
+Settings → **Match books** (`/match`) looks up books without a cover on Open Library, about one request a second. It tries an exact ISBN lookup when the book has an ISBN, then a title + author search. A search result is saved only when the title matches (ignoring series suffix, subtitle and articles) and an author matches (initials count only against an initial). It fills only what's missing (cover, `open_library_id`, page count), never overwrites, and stamps `ol_checked_at` so a rerun resumes. It can be stopped and continued, keeps the screen awake while running, and lists unmatched books for Find cover.
+
+The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()` (one call, the caller's own books only, empty ISBNs only).
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.

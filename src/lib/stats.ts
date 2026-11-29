@@ -114,9 +114,10 @@ export function perBook(books: StatsBook[], days: StatsDay[], today: ISODate): B
 }
 
 /**
- * Bars for the monthly chart: the last 12 months up to `today`, including months
- * with no pages, oldest first. Labels are unique (the chart rejects duplicates):
- * "Jan", or "Jan 26" when the range spans two years.
+ * Bars for the monthly chart: up to the last 12 months ending at `today`, starting
+ * no earlier than your first month with any reading, zero-filled, oldest first.
+ * Labels are unique (the chart rejects duplicates): "Jan", or "Jan 26" when the
+ * range spans two years.
  */
 export function chartMonths(
 	months: PeriodStats[],
@@ -125,11 +126,15 @@ export function chartMonths(
 ): { month: string; pages: number }[] {
 	const pages = new Map(months.map((m) => [m.period, m.pages]));
 	const [y, m] = today.split('-').map(Number);
+	if (months.length === 0) return [];
+	const first = months.map((p) => p.period).sort()[0];
 	const keys: string[] = [];
 	for (let i = count - 1; i >= 0; i--) {
 		const d = new Date(Date.UTC(y, m - 1 - i, 1));
-		keys.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+		const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+		if (key >= first) keys.push(key);
 	}
+	if (keys.length === 0) return [];
 	const spansYears = keys[0].slice(0, 4) !== keys[keys.length - 1].slice(0, 4);
 	const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 	return keys.map((k) => {
