@@ -16,6 +16,7 @@
 	import SignIn from '#lib/components/SignIn.svelte';
 	import UndoToast from '#lib/components/UndoToast.svelte';
 	import { loadSettings, resetSettings } from '#lib/settings.svelte.ts';
+	import { resumeMatchingIfStalled } from '#lib/matchClient.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -24,7 +25,7 @@
 
 	// Per-user settings (library holds flag) load once signed in, reset on sign-out.
 	$effect(() => {
-		if (auth.session) loadSettings();
+		if (auth.session) loadSettings().then(resumeMatchingIfStalled);
 		else if (auth.ready) resetSettings();
 	});
 

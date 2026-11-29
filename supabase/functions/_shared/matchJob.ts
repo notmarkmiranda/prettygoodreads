@@ -1,0 +1,94 @@
+// GENERATED from src/lib/matchJob.ts by scripts/sync-functions-shared.mjs. Do not edit.
+/**
+ * One batch of background cover matching, independent of where it runs. The
+ * Supabase Edge Function (supabase/functions/reading-match-books) uses a copy
+ * of this file; `npm run sync:functions` refreshes it and a test fails if the
+ * copy drifts.
+ *
+ * Works through a person's books that have no cover and haven't been checked,
+ * paced for Open Library, until the batch time budget runs out. Each book is
+ * saved as soon as it's checked, so stopping anywhere loses nothing.
+ */
+import { matchPatch, pickMatch, type MatchableBook } from './matching.ts';
+import type { BookResult } from './openlibrary.ts';
+
+export interface PendingBook extends MatchableBook {
+	id: string;
+}
+
+export interface MatchJobDeps {
+	getPending(limit: number): Promise<PendingBook[]>;
+	save(id: string, patch: ReturnType<typeof matchPatch>): Promise<void>;
+	countPending(): Promise<number>;
+	searchByIsbn(isbn: string): Promise<BookResult[]>;
+	searchByTitleAuthor(title: string, author: string | null): Promise<BookResult[]>;
+	sleep(ms: number): Promise<void>;
+	now(): number;
+}
+
+export interface MatchJobOptions {
+	/** Stop starting new books after this long (ms). */
+	budgetMs: number;
+	/** Pause after each Open Library request (ms). */
+	paceMs: number;
+	/** Waits before retrying a failed Open Library request (ms). */
+	retryDelaysMs?: number[];
+	batchSize?: number;
+}
+
+export interface MatchJobResult {
+	processed: number;
+	covers: number;
+	remaining: number;
+	/** Set when Open Library kept failing; the batch stopped early without marking the book. */
+	error?: string;
+}
+
+export async function runMatchBatch(
+	deps: MatchJobDeps,
+	opts: MatchJobOptions
+): Promise<MatchJobResult> {
+	const started = deps.now();
+	const delays = opts.retryDelaysMs ?? [5_000, 15_000];
+	const books = await deps.getPending(opts.batchSize ?? 120);
+	let processed = 0;
+	let covers = 0;
+
+	// Retries a lookup through transient failures (timeouts, rate limits).
+	async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await fn();
+			} catch (e) {
+				if (attempt >= delays.length) throw e;
+				await deps.sleep(delays[attempt]);
+			}
+		}
+	}
+
+	try {
+		for (const b of books) {
+			if (deps.now() - started > opts.budgetMs) break;
+			let match: BookResult | null = null;
+			if (b.isbn) {
+				match = pickMatch(b, await withRetry(() => deps.searchByIsbn(b.isbn!)), true);
+				await deps.sleep(opts.paceMs);
+			}
+			if (!match) {
+				match = pickMatch(
+					b,
+					await withRetry(() => deps.searchByTitleAuthor(b.title, b.author)),
+					false
+				);
+				await deps.sleep(opts.paceMs);
+			}
+			const patch = matchPatch(b, match, new Date(deps.now()).toISOString());
+			await deps.save(b.id, patch);
+			processed++;
+			if (patch.cover_url) covers++;
+		}
+	} catch (e) {
+		return { processed, covers, remaining: await deps.countPending(), error: (e as Error).message };
+	}
+	return { processed, covers, remaining: await deps.countPending() };
+}

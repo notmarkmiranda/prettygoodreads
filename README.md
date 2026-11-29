@@ -95,9 +95,16 @@ Logic and tests are in `src/lib/goodreads.ts`.
 
 ## Matching books to Open Library
 
-Settings → **Match books** (`/match`) looks up books without a cover on Open Library, about one request a second. It tries an exact ISBN lookup when the book has an ISBN, then a title + author search. A search result is saved only when the title matches (ignoring series suffix, subtitle and articles) and an author matches (initials count only against an initial). It fills only what's missing (cover, `open_library_id`, page count), never overwrites, and stamps `ol_checked_at` so a rerun resumes. It can be stopped and continued, keeps the screen awake while running, and lists unmatched books for Find cover.
+Settings → **Match books** (`/match`) finds covers and page counts for books without a cover. The work runs **on the server** in the Supabase Edge Function `supabase/functions/reading-match-books`, so a locked phone or closed app doesn't stop it.
 
-The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()` (one call, the caller's own books only, empty ISBNs only).
+- **Starting:** the app sets `settings.match_requested_at` and calls the function with the person's sign-in. A Goodreads import starts it automatically.
+- **Batches:** the function replies right away, then works through that person's books with no cover and `ol_checked_at` null, ~1 Open Library request a second, in ~100 s batches. It starts its own next batch until none remain, then clears `match_requested_at`. `match_lock_until` makes sure only one batch runs per person.
+- **Self-healing:** if a chain breaks, the next app open sees unfinished work with nothing running and starts it again (`resumeMatchingIfStalled`).
+- **Matching rules:** ISBN lookup first, then title + author. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
+- **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
+- **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
+
+The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()`.
 
 ## Sign-in
 

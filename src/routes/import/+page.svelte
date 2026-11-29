@@ -15,6 +15,7 @@
 		type ImportStatus
 	} from '#lib/goodreads.ts';
 	import { localToday } from '#lib/progress.ts';
+	import { requestMatching } from '#lib/matchClient.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
 
 	const LABELS: Record<ImportStatus, { label: string; detail: string }> = {
@@ -93,12 +94,15 @@
 				const today = localToday();
 				const ids = await createBooks(plan.toImport.map((b) => toBookRow(b, today)));
 				const extra = filled ? `, added ISBNs to ${filled}` : '';
+				// Covers are found in the background; a failure here only delays that.
+				await requestMatching().catch(() => {});
 				offerUndo(
-					`Imported ${ids.length} ${ids.length === 1 ? 'book' : 'books'} from Goodreads${extra}`,
+					`Imported ${ids.length} ${ids.length === 1 ? 'book' : 'books'} from Goodreads${extra}. Finding covers in the background.`,
 					() => deleteBooks(ids)
 				);
 				await goto('/');
 			} else {
+				await requestMatching().catch(() => {});
 				await goto(`/match?isbns=${filled}`);
 			}
 		} catch (err) {

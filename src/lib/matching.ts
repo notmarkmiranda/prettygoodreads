@@ -9,7 +9,7 @@ import type { BookResult } from './openlibrary.ts';
 const norm = (s: string) =>
 	s
 		.normalize('NFKD')
-		.replace(/[̀-ͯ]/g, '')
+		.replace(/\p{M}/gu, '') // accents
 		.toLowerCase()
 		.replace(/&/g, ' and ')
 		.replace(/[^a-z0-9]+/g, ' ')

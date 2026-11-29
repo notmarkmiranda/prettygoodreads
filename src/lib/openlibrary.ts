@@ -44,11 +44,18 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 
 const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn';
 
+let requestHeaders: Record<string, string> = {};
+
+/** Server-side only: identify the app to Open Library (browsers ignore User-Agent). */
+export function configureOpenLibrary(opts: { userAgent: string }) {
+	requestHeaders = { 'User-Agent': opts.userAgent };
+}
+
 async function search(params: Record<string, string>, signal?: AbortSignal): Promise<BookResult[]> {
 	const url = new URL('https://openlibrary.org/search.json');
 	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
 	url.searchParams.set('fields', FIELDS);
-	const res = await fetch(url, { signal });
+	const res = await fetch(url, { signal, headers: requestHeaders });
 	if (!res.ok) throw new Error(`Open Library search failed (${res.status})`);
 	const body = (await res.json()) as { docs: Doc[] };
 	return body.docs.map((d) => ({
