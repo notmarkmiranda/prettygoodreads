@@ -79,11 +79,22 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
 	return res.data as T;
 }
 
+/** Every book, paged past PostgREST's 1,000-row cap (Goodreads imports get big). */
 export async function listBooks(): Promise<Book[]> {
-	const rows = check(
-		await db().from('books').select('*').order('started_on', { ascending: false })
-	);
-	return rows.map(toBook);
+	const PAGE = 1000;
+	const out: Book[] = [];
+	for (let from = 0; ; from += PAGE) {
+		const rows = check(
+			await db()
+				.from('books')
+				.select('*')
+				.order('started_on', { ascending: false })
+				.order('id')
+				.range(from, from + PAGE - 1)
+		);
+		out.push(...rows.map(toBook));
+		if (rows.length < PAGE) return out;
+	}
 }
 
 export async function getBook(id: string): Promise<Book> {

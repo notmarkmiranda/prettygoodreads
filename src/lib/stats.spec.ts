@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './progress';
-import { bestDay, monthly, perBook, yearly, type StatsBook, type StatsDay } from './stats';
+import {
+	bestDay,
+	chartMonths,
+	monthly,
+	perBook,
+	yearly,
+	type StatsBook,
+	type StatsDay
+} from './stats';
 
 /**
  * Fixture: the real Daily Log history from the old sheet (Sep 3 – Nov 28, 2026).
@@ -120,5 +128,38 @@ describe('stats match the old Summary tab', () => {
 	it('best day', () => {
 		// Project Hail Mary, Sep 7: 68% → 84% of 536 pages = 85.76.
 		expect(bestDay(days)).toEqual({ date: '2026-09-07', pages: 86 });
+	});
+});
+
+describe('chartMonths', () => {
+	it('gives 12 unique, zero-filled months ending this month', () => {
+		const bars = chartMonths(monthly(books, days), '2026-11-29');
+		expect(bars).toHaveLength(12);
+		expect(new Set(bars.map((b) => b.month)).size).toBe(12);
+		expect(bars[0].month).toBe('Dec 25');
+		expect(bars.at(-1)).toEqual({ month: 'Nov 26', pages: 421 });
+		expect(bars.find((b) => b.month === 'Sep 26')?.pages).toBe(623);
+		expect(bars.find((b) => b.month === 'Jan 26')?.pages).toBe(0);
+	});
+
+	it('stays unique for histories spanning many years (the Tyler crash)', () => {
+		const old = Array.from({ length: 100 }, (_, i) => {
+			const d = new Date(Date.UTC(2018, i, 1));
+			return {
+				period: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`,
+				booksFinished: 1,
+				pages: 0,
+				daysLogged: 0,
+				avgPagesPerDay: 0
+			};
+		});
+		const bars = chartMonths(old, '2026-11-29');
+		expect(new Set(bars.map((b) => b.month)).size).toBe(bars.length);
+	});
+
+	it('uses plain month names within a single calendar year', () => {
+		const bars = chartMonths([], '2026-12-15');
+		expect(bars[0].month).toBe('Jan');
+		expect(bars.at(-1)!.month).toBe('Dec');
 	});
 });

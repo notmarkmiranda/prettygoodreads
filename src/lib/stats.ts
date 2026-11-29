@@ -112,3 +112,28 @@ export function perBook(books: StatsBook[], days: StatsDay[], today: ISODate): B
 		})
 		.sort((a, b) => b.startedOn.localeCompare(a.startedOn));
 }
+
+/**
+ * Bars for the monthly chart: the last 12 months up to `today`, including months
+ * with no pages, oldest first. Labels are unique (the chart rejects duplicates):
+ * "Jan", or "Jan 26" when the range spans two years.
+ */
+export function chartMonths(
+	months: PeriodStats[],
+	today: ISODate,
+	count = 12
+): { month: string; pages: number }[] {
+	const pages = new Map(months.map((m) => [m.period, m.pages]));
+	const [y, m] = today.split('-').map(Number);
+	const keys: string[] = [];
+	for (let i = count - 1; i >= 0; i--) {
+		const d = new Date(Date.UTC(y, m - 1 - i, 1));
+		keys.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+	}
+	const spansYears = keys[0].slice(0, 4) !== keys[keys.length - 1].slice(0, 4);
+	const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+	return keys.map((k) => {
+		const label = fmt.format(new Date(`${k}-01T00:00:00Z`));
+		return { month: spansYears ? `${label} ${k.slice(2, 4)}` : label, pages: pages.get(k) ?? 0 };
+	});
+}

@@ -8,7 +8,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import { listBooks, listProgress, listAllLogs, type Book, type ProgressRow } from '#lib/data.ts';
 	import { toCsv, downloadCsv } from '#lib/export.ts';
-	import { monthly, yearly, bestDay, perBook } from '#lib/stats.ts';
+	import { monthly, yearly, bestDay, perBook, chartMonths } from '#lib/stats.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
 
@@ -52,12 +52,8 @@
 		days: years.reduce((s, y) => s + y.daysLogged, 0)
 	});
 
-	// Oldest → newest for the chart.
-	const chartData = $derived(
-		[...months]
-			.reverse()
-			.map((m) => ({ month: formatMonth(m.period).replace(/ \d{4}$/, ''), pages: m.pages }))
-	);
+	// Last 12 months for the chart (unique labels; the table below has every month).
+	const chartData = $derived(chartMonths(months, localToday()));
 	const rows = $derived(view === 'month' ? months : years);
 	const fmtNum = (n: number) => n.toLocaleString();
 </script>
@@ -80,10 +76,10 @@
 		/>
 	</StatisticGroup>
 
-	{#if chartData.length}
+	{#if chartData.some((m) => m.pages > 0)}
 		<section>
 			<BarChart
-				label="Pages read per month"
+				label="Pages read, last 12 months"
 				data={chartData}
 				categoryKey="month"
 				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
