@@ -4,15 +4,56 @@
 	import Badge from '@lostgradient/cinder/badge';
 	import Alert from '@lostgradient/cinder/alert';
 	import Button from '@lostgradient/cinder/button';
-	import type { Book, ProgressRow } from '#lib/data.ts';
+	import NumberInput from '@lostgradient/cinder/number-input';
+	import { tick } from 'svelte';
+	import { addLog, type Book, type ProgressRow } from '#lib/data.ts';
 	import { summarize, localToday, daysBetween, type GoalStatus } from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
+	import { offerUndo } from '#lib/undo.svelte.ts';
 
-	let { book, days }: { book: Book; days: ProgressRow[] } = $props();
+	let {
+		book,
+		days,
+		onlogged
+	}: { book: Book; days: ProgressRow[]; onlogged?: () => void | Promise<void> } = $props();
 
 	const today = localToday();
 	const s = $derived(summarize(book, days, today));
 	const t = $derived(s.todayTarget);
+
+	// Inline quick log: today's date only; backdating lives on the full log page.
+	let logging = $state(false);
+	let percent = $state<number | null>(null);
+	let saving = $state(false);
+	let logError = $state('');
+	const invalid = $derived(percent === null || percent < 0 || percent > 100);
+	const lower = $derived(!invalid && percent! < s.current);
+
+	async function openLog() {
+		logging = true;
+		percent = null;
+		logError = '';
+		await tick();
+		document.getElementById(`quick-${book.id}`)?.focus();
+	}
+
+	async function saveLog(e: SubmitEvent) {
+		e.preventDefault();
+		if (invalid || saving) return;
+		saving = true;
+		logError = '';
+		try {
+			const value = percent!;
+			const id = await addLog(book.id, today, value);
+			offerUndo(id, `Logged ${pct(value, 1)} · ${book.title}`);
+			logging = false;
+			await onlogged?.();
+		} catch (err) {
+			logError = (err as Error).message;
+		} finally {
+			saving = false;
+		}
+	}
 
 	const STATUS: Record<GoalStatus, { label: string; variant: 'success' | 'info' | 'warning' }> = {
 		ahead: { label: 'Ahead', variant: 'success' },
@@ -79,13 +120,44 @@
 
 	{#if s.dueWarning}<Alert variant="warning">{dueText}</Alert>{/if}
 
-	<Button
-		href={`/book/${book.id}/log`}
-		variant="primary"
-		size="lg"
-		fullWidth
-		label="Log progress"
-	/>
+	{#if logging}
+		<form class="quick" onsubmit={saveLog}>
+			<div class="quick-row">
+				<NumberInput
+					id={`quick-${book.id}`}
+					label="Where are you now?"
+					adornment="%"
+					size="lg"
+					commitWhileTyping
+					min={0}
+					max={100}
+					value={percent}
+					onValueChange={(v) => (percent = v)}
+					inputmode="decimal"
+				/>
+			</div>
+			{#if lower}
+				<p class="hint warn">Lower than your current {pct(s.current)}. You can still save it.</p>
+			{:else if percent === 100}
+				<p class="hint">100% marks the book finished.</p>
+			{/if}
+			{#if logError}<Alert variant="danger">{logError}</Alert>{/if}
+			<div class="quick-actions">
+				<Button
+					type="submit"
+					variant="primary"
+					size="lg"
+					loading={saving}
+					disabled={invalid}
+					label="Save"
+				/>
+				<Button variant="ghost" size="lg" label="Cancel" onclick={() => (logging = false)} />
+			</div>
+			<a class="other-day" href={`/book/${book.id}/log`}>Log a different day →</a>
+		</form>
+	{:else}
+		<Button variant="primary" size="lg" fullWidth label="Log progress" onclick={openLog} />
+	{/if}
 </Card>
 
 <style>
@@ -130,6 +202,36 @@
 	}
 	.facts strong {
 		color: var(--cinder-text-default);
+	}
+	.quick {
+		display: grid;
+		gap: 0.75rem;
+	}
+	.quick-row :global(.cinder-number-input),
+	.quick-row :global(input) {
+		width: 100%;
+	}
+	.quick-row :global(input) {
+		font-size: 2rem;
+		text-align: center;
+	}
+	.quick-actions {
+		display: grid;
+		grid-template-columns: 2fr 1fr;
+		gap: 0.5rem;
+	}
+	.hint {
+		margin: 0;
+		color: var(--cinder-text-muted);
+	}
+	.hint.warn {
+		color: var(--cinder-status-warning-text);
+	}
+	.other-day {
+		justify-self: center;
+		color: var(--cinder-text-muted);
+		font-size: var(--cinder-text-sm);
+		text-decoration: none;
 	}
 	.target {
 		display: flex;

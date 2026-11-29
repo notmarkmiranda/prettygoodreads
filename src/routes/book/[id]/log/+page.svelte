@@ -9,6 +9,7 @@
 	import { getBook, listLogs, addLog, type Book, type Log } from '#lib/data.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
+	import { offerUndo } from '#lib/undo.svelte.ts';
 
 	const id = page.params.id as string;
 
@@ -47,7 +48,9 @@
 		busy = true;
 		error = '';
 		try {
-			await addLog(id, date, percent!);
+			const logId = await addLog(id, date, percent!);
+			const when = date === localToday() ? '' : ` on ${formatDate(date)}`;
+			offerUndo(logId, `Logged ${pct(percent, 1)}${when} · ${book?.title ?? ''}`);
 			await goto('/');
 		} catch (err) {
 			error = (err as Error).message;

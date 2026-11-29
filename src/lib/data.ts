@@ -117,8 +117,16 @@ export async function listAllLogs(): Promise<Log[]> {
 	}
 }
 
-export async function addLog(bookId: string, loggedOn: ISODate, percent: number): Promise<void> {
-	check(await db().from('logs').insert({ book_id: bookId, logged_on: loggedOn, percent }));
+/** Insert a log and return its id (so it can be undone). */
+export async function addLog(bookId: string, loggedOn: ISODate, percent: number): Promise<string> {
+	const row = check(
+		await db()
+			.from('logs')
+			.insert({ book_id: bookId, logged_on: loggedOn, percent })
+			.select('id')
+			.single()
+	) as { id: string };
+	return row.id;
 }
 
 export async function updateLog(id: string, loggedOn: ISODate, percent: number): Promise<void> {

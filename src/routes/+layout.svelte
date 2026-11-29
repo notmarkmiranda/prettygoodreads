@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { auth, startAuth } from '#lib/auth.svelte.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
+	import UndoToast from '#lib/components/UndoToast.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -29,6 +30,7 @@
 	<main class="app with-tabs">
 		{@render children()}
 	</main>
+	<UndoToast />
 	<nav class="tabs" aria-label="Main">
 		{#each tabs as tab (tab.href)}
 			<a href={tab.href} aria-current={isActive(tab.href) ? 'page' : undefined}>{tab.label}</a>

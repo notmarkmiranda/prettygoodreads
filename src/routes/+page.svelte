@@ -7,6 +7,7 @@
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { signOut } from '#lib/auth.svelte.ts';
+	import { undo } from '#lib/undo.svelte.ts';
 
 	let books = $state<Book[] | null>(null);
 	let progress = $state(new Map<string, ProgressRow[]>());
@@ -23,6 +24,15 @@
 		}
 	}
 	load();
+
+	// Reload after an undo removes a log.
+	let seenVersion = undo.version;
+	$effect(() => {
+		if (undo.version !== seenVersion) {
+			seenVersion = undo.version;
+			load();
+		}
+	});
 
 	const reading = $derived(books?.filter((b) => b.status === 'reading') ?? []);
 	const finished = $derived(
@@ -54,7 +64,7 @@
 	{:else}
 		<div class="cards">
 			{#each reading as book (book.id)}
-				<BookCard {book} days={progress.get(book.id) ?? []} />
+				<BookCard {book} days={progress.get(book.id) ?? []} onlogged={load} />
 			{/each}
 		</div>
 	{/if}
