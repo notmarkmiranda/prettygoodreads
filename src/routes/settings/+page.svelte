@@ -68,6 +68,16 @@
 		</div>
 	</section>
 
+	{#if settings.isAdmin}
+		<section>
+			<h2>Admin</h2>
+			<p class="muted">Usage across everyone using the app. Only you can see this.</p>
+			<div class="row">
+				<Button href="/admin" variant="secondary" label="Open admin dashboard" />
+			</div>
+		</section>
+	{/if}
+
 	<section>
 		<h2>Account</h2>
 		<p class="muted">Signed in as {auth.session?.user.email}</p>

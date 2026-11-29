@@ -81,6 +81,18 @@ Settings → **Import from Goodreads** (`/import`) reads Goodreads' "Export Libr
 
 Logic and tests are in `src/lib/goodreads.ts`.
 
+## Admin dashboard
+
+`/admin` (linked from Settings for admins only) shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
+
+- **Access** is enforced in the database. `reading.admin_stats()` is `security definer` (it has to count everyone's rows) and refuses anyone not in `reading.admins`, including direct API calls. Supabase's security advisor flags it as a callable definer function; that's expected.
+- **Who's listed:** only people who use this app (they have a settings row, which is saved on first sign-in, or books), not every account in the shared project.
+- **Adding an admin** is done by user id in the SQL editor, never in a migration:
+  ```sql
+  insert into reading.admins (user_id)
+  select id from auth.users where email = '<their email>';
+  ```
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
