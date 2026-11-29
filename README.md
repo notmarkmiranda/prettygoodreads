@@ -53,6 +53,18 @@ Run `import.sql` in the Supabase SQL editor. It runs in one transaction, refuses
 
 Stats sum the view's exact `pages` column and round once at the end. Summing the per-day rounded `pages_read` drifts by a few pages per book.
 
+## Up next and library holds
+
+Books on the Up next shelf have `status = 'up_next'`. Library holds use five fields on `reading.books`: `hold_status` (`waiting`/`ready`), `hold_placed_on`, `hold_expected_on`, `hold_position`, `library_title_id`. **Start reading** (`/book/[id]/start`) sets the book to `reading` with a 20-day goal and, for holds, a due date 21 days out (`src/lib/holds.ts`).
+
+**OverDrive/Libby integration (future):** Libby has no personal API; OverDrive's Circulation APIs require partner approval and the patron's library card and PIN. If access is granted, a sync would:
+
+1. Fetch holds and loans for the patron.
+2. Match each to a book by `library_title_id` (OverDrive's reserve ID), creating an `up_next` book when there's no match.
+3. Write `hold_status`, `hold_position` and `hold_expected_on` (today + OverDrive's estimated wait days), and, for a new loan, run the same Start reading defaults with the loan's real due date.
+
+Everything that reads holds goes through `src/lib/holds.ts`, so the screens wouldn't change.
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.

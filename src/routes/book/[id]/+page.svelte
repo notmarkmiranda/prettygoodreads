@@ -11,6 +11,9 @@
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
+	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
+	import { holdLabel } from '#lib/holds.ts';
+	import { upNextFromBook, upNextToBook } from '#lib/upNext.ts';
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
 		getBook,
@@ -40,6 +43,7 @@
 	let busy = $state(false);
 	let confirmDeleteLog = $state<Log | null>(null);
 	let confirmDeleteBook = $state(false);
+	let editingUpNext = $state<UpNextFormValue | null>(null);
 
 	async function load() {
 		try {
@@ -104,6 +108,14 @@
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
 
+	const saveUpNext = (v: UpNextFormValue) =>
+		run(async () => {
+			await updateBook(id, upNextToBook(v, book!));
+			editingUpNext = null;
+		});
+
+	const markReady = () => run(() => updateBook(id, { hold_status: 'ready', hold_position: null }));
+
 	let findingCover = $state(false);
 
 	// Attach the picked cover and fill in details the book is missing.
@@ -121,7 +133,87 @@
 {#if !book && !error}
 	<Spinner label="Loading" />
 {:else if book && s}
-	{#if editingBook}
+	{#if book.status === 'up_next'}
+		{#if editingUpNext}
+			<h1 class="page-title">Edit Up next book</h1>
+			<UpNextForm
+				bind:value={editingUpNext}
+				submitLabel="Save changes"
+				{busy}
+				onsubmit={saveUpNext}
+			/>
+			<Button variant="ghost" fullWidth label="Cancel" onclick={() => (editingUpNext = null)} />
+		{:else}
+			<header class="head">
+				{#if book.cover_url}<img class="cover big" src={book.cover_url} alt="" />{/if}
+				<div>
+					<h1 class="page-title">{book.title}</h1>
+					{#if book.author}<p class="muted">{book.author}</p>{/if}
+					<Badge variant={book.hold_status === 'ready' ? 'success' : 'neutral'}>Up next</Badge>
+				</div>
+			</header>
+
+			{#if !book.cover_url || !book.author}
+				{#if findingCover}
+					<CoverPicker
+						title={book.title}
+						author={book.author}
+						onpick={pickCover}
+						oncancel={() => (findingCover = false)}
+					/>
+				{:else}
+					<div class="find-cover">
+						<Button
+							variant="soft"
+							size="sm"
+							label={book.cover_url ? 'Fill in details' : 'Find cover'}
+							onclick={() => (findingCover = true)}
+						/>
+					</div>
+				{/if}
+			{/if}
+
+			<p class="hold-line">{holdLabel(book, localToday())}</p>
+			<dl class="facts">
+				{#if book.hold_expected_on && book.hold_status === 'waiting'}<div>
+						<dt>Expected</dt>
+						<dd>{formatDate(book.hold_expected_on)}</dd>
+					</div>{/if}
+				{#if book.hold_placed_on}<div>
+						<dt>Hold placed</dt>
+						<dd>{formatDate(book.hold_placed_on)}</dd>
+					</div>{/if}
+				{#if book.total_pages}<div>
+						<dt>Pages</dt>
+						<dd>{book.total_pages}</dd>
+					</div>{/if}
+				<div>
+					<dt>Added</dt>
+					<dd>{formatDate(book.created_at.slice(0, 10))}</dd>
+				</div>
+			</dl>
+
+			<div class="actions">
+				<Button href={`/book/${id}/start`} variant="primary" label="Start reading" />
+				{#if book.hold_status === 'waiting'}
+					<Button variant="secondary" label="Hold is ready" loading={busy} onclick={markReady} />
+				{/if}
+				<Button
+					variant="ghost"
+					label="Edit"
+					onclick={() => (editingUpNext = upNextFromBook(book!))}
+				/>
+			</div>
+
+			<div class="danger-zone">
+				<Button
+					variant="soft-danger"
+					label="Remove from Up next"
+					onclick={() => (confirmDeleteBook = true)}
+				/>
+			</div>
+		{/if}
+	{:else if editingBook}
 		<h1 class="page-title">Edit book</h1>
 		<BookForm bind:value={editingBook} submitLabel="Save changes" {busy} onsubmit={saveBook} />
 		<Button variant="ghost" fullWidth label="Cancel" onclick={() => (editingBook = null)} />
@@ -321,9 +413,11 @@
 
 <ConfirmDialog
 	bind:open={confirmDeleteBook}
-	title="Delete this book?"
-	description="This removes the book and all of its logs. It can't be undone."
-	confirmLabel="Delete book"
+	title={book?.status === 'up_next' ? 'Remove from Up next?' : 'Delete this book?'}
+	description={book?.status === 'up_next'
+		? 'This removes the book from your shelf.'
+		: "This removes the book and all of its logs. It can't be undone."}
+	confirmLabel={book?.status === 'up_next' ? 'Remove' : 'Delete book'}
 	destructive
 	onConfirm={async () => {
 		await deleteBook(id);
@@ -349,6 +443,10 @@
 	}
 	.cover.big {
 		width: 5rem;
+	}
+	.hold-line {
+		margin: 0 0 0.5rem;
+		font-weight: 600;
 	}
 	.find-cover {
 		margin: -0.25rem 0 1rem;

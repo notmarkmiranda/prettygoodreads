@@ -1,9 +1,10 @@
 import { db } from './supabase';
 import type { BookGoal, DayProgress, ISODate } from './progress';
+import type { HoldFields } from './holds';
 
-export type BookStatus = 'reading' | 'finished' | 'abandoned';
+export type BookStatus = 'up_next' | 'reading' | 'finished' | 'abandoned';
 
-export interface Book extends BookGoal {
+export interface Book extends BookGoal, HoldFields {
 	id: string;
 	title: string;
 	author: string | null;
@@ -32,10 +33,14 @@ export interface ProgressRow extends DayProgress {
 	pages: number | null;
 }
 
-export type BookInput = Omit<Book, 'id' | 'created_at' | 'status' | 'finished_on' | 'track_by'> & {
-	track_by?: Book['track_by'];
-	status?: BookStatus;
-};
+export type BookInput = Omit<
+	Book,
+	'id' | 'created_at' | 'status' | 'finished_on' | 'track_by' | keyof HoldFields
+> &
+	Partial<HoldFields> & {
+		track_by?: Book['track_by'];
+		status?: BookStatus;
+	};
 
 // numeric columns arrive as strings from PostgREST; normalise them.
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -46,7 +51,12 @@ function toBook(r: Record<string, unknown>): Book {
 		start_percent: Number(r.start_percent),
 		goal_pace: n(r.goal_pace),
 		total_pages: n(r.total_pages),
-		track_by: r.track_by === 'pages' ? 'pages' : 'percent'
+		track_by: r.track_by === 'pages' ? 'pages' : 'percent',
+		hold_status: (r.hold_status as Book['hold_status']) ?? null,
+		hold_placed_on: (r.hold_placed_on as string) ?? null,
+		hold_expected_on: (r.hold_expected_on as string) ?? null,
+		hold_position: n(r.hold_position),
+		library_title_id: (r.library_title_id as string) ?? null
 	};
 }
 

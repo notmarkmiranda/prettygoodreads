@@ -4,6 +4,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import Alert from '@lostgradient/cinder/alert';
 	import BookCard from '#lib/components/BookCard.svelte';
+	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { signOut } from '#lib/auth.svelte.ts';
@@ -35,6 +36,7 @@
 	});
 
 	const reading = $derived(books?.filter((b) => b.status === 'reading') ?? []);
+	const upNext = $derived(books?.filter((b) => b.status === 'up_next') ?? []);
 	const finished = $derived(
 		(books ?? [])
 			.filter((b) => b.status === 'finished')
@@ -56,7 +58,9 @@
 	{#if reading.length === 0}
 		<EmptyState
 			title="Nothing in progress"
-			description="Add a book to start tracking."
+			description={upNext.length
+				? 'Start something from your Up next shelf below.'
+				: 'Add a book to start tracking.'}
 			kind="first-use"
 		>
 			<Button href="/add" variant="primary" label="Add a book" />
@@ -68,6 +72,8 @@
 			{/each}
 		</div>
 	{/if}
+
+	<UpNextShelf books={upNext} />
 
 	{#if finished.length}
 		<h2>Recently finished</h2>

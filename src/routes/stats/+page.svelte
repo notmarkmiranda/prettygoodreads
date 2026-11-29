@@ -12,7 +12,9 @@
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
 
-	let books = $state<Book[] | null>(null);
+	// Stats cover started books only; up-next books haven't begun.
+	type StartedBook = Book & { status: 'reading' | 'finished' | 'abandoned' };
+	let books = $state<StartedBook[] | null>(null);
 	let days = $state<ProgressRow[]>([]);
 	let error = $state('');
 	let view = $state<'month' | 'year'>('month');
@@ -36,7 +38,7 @@
 	Promise.all([listBooks(), listProgress()])
 		.then(([b, d]) => {
 			days = d;
-			books = b;
+			books = b.filter((x): x is StartedBook => x.status !== 'up_next');
 		})
 		.catch((e) => (error = (e as Error).message));
 
