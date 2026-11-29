@@ -311,6 +311,10 @@
 		gap: 0.5rem;
 		flex-wrap: wrap;
 	}
+	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
+	.m-actions > :global(*) {
+		flex-shrink: 0;
+	}
 	.group {
 		margin: 1.25rem 0 0.25rem;
 		font-size: var(--cinder-text-xs);

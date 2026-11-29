@@ -75,7 +75,7 @@
 		</p>
 		<div class="row">
 			<Button href="/import" variant="secondary" label="Import from Goodreads" />
-			<Button href="/match" variant="secondary" label="Match books (covers)" />
+			<Button href="/match" variant="secondary" label="Match books" />
 			<Button href="/stats#backup" variant="ghost" label="Export CSV" />
 		</div>
 	</section>
@@ -117,6 +117,10 @@
 		display: flex;
 		gap: 0.5rem;
 		flex-wrap: wrap;
+	}
+	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
+	.row > :global(*) {
+		flex-shrink: 0;
 	}
 	.version {
 		font-size: var(--cinder-text-xs);

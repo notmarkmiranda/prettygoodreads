@@ -523,6 +523,10 @@
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
+	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
+	.actions > :global(*) {
+		flex-shrink: 0;
+	}
 	h2 {
 		margin: 2rem 0 0.5rem;
 		font-size: 1.1rem;
