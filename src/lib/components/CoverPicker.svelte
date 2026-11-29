@@ -13,6 +13,7 @@
 	}
 
 	let { title, author, onpick, oncancel }: Props = $props();
+	// A book that already has a cover only needs a match for its details.
 
 	// Start from the book's title and author; the search box can refine it.
 	// svelte-ignore state_referenced_locally
@@ -70,6 +71,9 @@
 					<button type="button" onclick={() => onpick(r)} aria-label={`Use cover from ${r.title}`}>
 						<img src={r.coverUrl} alt="" loading="lazy" />
 						<span class="caption">{r.title}</span>
+						<span class="caption">
+							{[r.author, r.pages && `${r.pages} pp`].filter(Boolean).join(' · ')}
+						</span>
 					</button>
 				</li>
 			{/each}

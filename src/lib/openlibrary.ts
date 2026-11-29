@@ -20,6 +20,26 @@ export function coverUrl(coverId: number, size: 'S' | 'M' | 'L' = 'M'): string {
 	return `https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`;
 }
 
+interface BookMetadata {
+	cover_url: string | null;
+	author: string | null;
+	total_pages: number | null;
+	external_id: string | null;
+}
+
+/**
+ * The update for attaching a search result to an existing book: cover, author,
+ * page count and Open Library ID, each only where the book has none.
+ */
+export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetadata> {
+	const patch: Partial<BookMetadata> = {};
+	if (!book.cover_url && r.coverUrl) patch.cover_url = r.coverUrl;
+	if (!book.author?.trim() && r.author) patch.author = r.author;
+	if (!book.total_pages && r.pages) patch.total_pages = r.pages;
+	if (!book.external_id) patch.external_id = r.externalId;
+	return patch;
+}
+
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookResult[]> {
 	const q = query.trim();
 	if (q.length < 2) return [];

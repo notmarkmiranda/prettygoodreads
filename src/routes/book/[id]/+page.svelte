@@ -11,7 +11,7 @@
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
-	import type { BookResult } from '#lib/openlibrary.ts';
+	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
 		getBook,
 		listLogs,
@@ -105,13 +105,12 @@
 
 	let findingCover = $state(false);
 
-	// Attach the picked cover; keep an existing external_id if the book already has one.
+	// Attach the picked cover and fill in details the book is missing.
+	// Existing values are never overwritten: total_pages drives pages-read stats,
+	// so swapping in another edition's count would change past numbers.
 	const pickCover = (r: BookResult) =>
 		run(async () => {
-			await updateBook(id, {
-				cover_url: r.coverUrl,
-				external_id: book?.external_id ?? r.externalId
-			});
+			await updateBook(id, coverPatch(book!, r));
 			findingCover = false;
 		});
 </script>
@@ -147,7 +146,7 @@
 			</div>
 		</header>
 
-		{#if !book.cover_url}
+		{#if !book.cover_url || !book.author}
 			{#if findingCover}
 				<CoverPicker
 					title={book.title}
@@ -160,7 +159,7 @@
 					<Button
 						variant="soft"
 						size="sm"
-						label="Find cover"
+						label={book.cover_url ? 'Fill in details' : 'Find cover'}
 						onclick={() => (findingCover = true)}
 					/>
 				</div>
