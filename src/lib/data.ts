@@ -158,6 +158,36 @@ export async function createBook(input: BookInput): Promise<Book> {
 	return toBook(check(await db().from('books').insert(input).select('*').single()));
 }
 
+/**
+ * Insert many books (an import) in chunks; returns the new ids in order.
+ * Up-next rows get consecutive ranks at the bottom from the database trigger.
+ */
+export async function createBooks(rows: Partial<BookInput>[]): Promise<string[]> {
+	const ids: string[] = [];
+	for (let i = 0; i < rows.length; i += 200) {
+		const data = check(
+			await db()
+				.from('books')
+				.insert(rows.slice(i, i + 200))
+				.select('id')
+		) as { id: string }[];
+		ids.push(...data.map((r) => r.id));
+	}
+	return ids;
+}
+
+/** Delete many books by id (undoing an import). */
+export async function deleteBooks(ids: string[]): Promise<void> {
+	for (let i = 0; i < ids.length; i += 200) {
+		check(
+			await db()
+				.from('books')
+				.delete()
+				.in('id', ids.slice(i, i + 200))
+		);
+	}
+}
+
 export async function updateBook(id: string, patch: Partial<BookInput>): Promise<void> {
 	check(await db().from('books').update(patch).eq('id', id));
 }

@@ -60,6 +60,15 @@
 	{#if error}<Alert variant="danger">{error}</Alert>{/if}
 
 	<section>
+		<h2>Your data</h2>
+		<p class="muted">Bring in your Goodreads shelves, or back everything up as a CSV.</p>
+		<div class="row">
+			<Button href="/import" variant="secondary" label="Import from Goodreads" />
+			<Button href="/stats#backup" variant="ghost" label="Export CSV" />
+		</div>
+	</section>
+
+	<section>
 		<h2>Account</h2>
 		<p class="muted">Signed in as {auth.session?.user.email}</p>
 		<Button variant="secondary" label="Sign out" onclick={signOut} />
@@ -78,6 +87,11 @@
 	}
 	p {
 		margin: 0;
+	}
+	.row {
+		display: flex;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 	.saved {
 		margin-bottom: 1rem;

@@ -1,0 +1,242 @@
+/**
+ * Goodreads library import (My Books → Import and export → Export Library).
+ * Goodreads has had no public API since 2020; the CSV export is the supported path.
+ *
+ * Shelves map to statuses; ratings, reviews and notes are deliberately ignored.
+ * Goodreads has no daily progress, so imported books arrive without logs.
+ */
+import type { ISODate } from './progress.ts';
+
+export type ImportStatus = 'finished' | 'reading' | 'up_next' | 'abandoned';
+
+export interface GoodreadsBook {
+	goodreadsId: string;
+	title: string;
+	author: string | null;
+	pages: number | null;
+	isbn: string | null;
+	shelf: string;
+	status: ImportStatus | null; // null = shelf we don't map; skipped
+	dateRead: ISODate | null;
+	dateAdded: ISODate | null;
+}
+
+/** Minimal RFC 4180 CSV parser (quoted fields, commas and newlines inside quotes). */
+export function parseCsv(text: string): string[][] {
+	const rows: string[][] = [];
+	let row: string[] = [];
+	let field = '';
+	let quoted = false;
+	const src = text.replace(/^﻿/, '');
+	for (let i = 0; i < src.length; i++) {
+		const c = src[i];
+		if (quoted) {
+			if (c === '"' && src[i + 1] === '"') {
+				field += '"';
+				i++;
+			} else if (c === '"') quoted = false;
+			else field += c;
+		} else if (c === '"') quoted = true;
+		else if (c === ',') {
+			row.push(field);
+			field = '';
+		} else if (c === '\n' || c === '\r') {
+			if (c === '\r' && src[i + 1] === '\n') i++;
+			row.push(field);
+			rows.push(row);
+			row = [];
+			field = '';
+		} else field += c;
+	}
+	if (field || row.length) rows.push([...row, field]);
+	return rows.filter((r) => r.some((f) => f.trim()));
+}
+
+/** "2024/03/15" → "2024-03-15"; anything else → null. */
+export function goodreadsDate(s: string | undefined): ISODate | null {
+	const m = (s ?? '').trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
+	if (!m) return null;
+	return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+}
+
+/** ISBNs are exported as ="0123456789"; keep just the digits/X. */
+function cleanIsbn(s: string | undefined): string | null {
+	const v = (s ?? '').replace(/[^0-9Xx]/g, '');
+	return v.length >= 10 ? v.toUpperCase() : null;
+}
+
+const DNF = /(did.?not.?finish|\bdnf\b|abandon|gave.?up)/i;
+
+export function shelfStatus(shelf: string): ImportStatus | null {
+	const s = shelf.trim().toLowerCase();
+	if (s === 'read') return 'finished';
+	if (s === 'currently-reading') return 'reading';
+	if (s === 'to-read') return 'up_next';
+	if (DNF.test(s)) return 'abandoned';
+	return null;
+}
+
+export class GoodreadsFormatError extends Error {}
+
+/** Parse a Goodreads export. Throws GoodreadsFormatError if it isn't one. */
+export function parseGoodreads(text: string): GoodreadsBook[] {
+	const [header, ...rows] = parseCsv(text);
+	if (!header) throw new GoodreadsFormatError('The file is empty.');
+	const col = (name: string) => header.findIndex((h) => h.trim().toLowerCase() === name);
+	const idx = {
+		id: col('book id'),
+		title: col('title'),
+		author: col('author'),
+		pages: col('number of pages'),
+		isbn13: col('isbn13'),
+		isbn: col('isbn'),
+		shelf: col('exclusive shelf'),
+		read: col('date read'),
+		added: col('date added')
+	};
+	if (idx.title < 0 || idx.shelf < 0) {
+		throw new GoodreadsFormatError(
+			"This doesn't look like a Goodreads export (no Title or Exclusive Shelf column)."
+		);
+	}
+	return rows
+		.map((r) => {
+			const pages = parseInt(r[idx.pages] ?? '', 10);
+			const shelf = (r[idx.shelf] ?? '').trim();
+			return {
+				goodreadsId: (r[idx.id] ?? '').trim(),
+				title: (r[idx.title] ?? '').trim(),
+				author: (r[idx.author] ?? '').trim() || null,
+				pages: Number.isFinite(pages) && pages > 0 ? pages : null,
+				isbn: cleanIsbn(r[idx.isbn13]) ?? cleanIsbn(r[idx.isbn]),
+				shelf,
+				status: shelfStatus(shelf),
+				dateRead: goodreadsDate(r[idx.read]),
+				dateAdded: goodreadsDate(r[idx.added])
+			};
+		})
+		.filter((b) => b.title);
+}
+
+const norm = (s: string | null) =>
+	(s ?? '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, ' ')
+		.trim();
+
+/** Title key, ignoring case, punctuation and a trailing "(Series, #2)". */
+export function titleKey(title: string): string {
+	return norm(title.replace(/\s*\([^)]*#\d+[^)]*\)\s*$/, ''));
+}
+
+/** Title + author key for spotting books you already have. */
+export function bookKey(title: string, author: string | null): string {
+	return `${titleKey(title)}|${norm(author)}`;
+}
+
+/**
+ * Same book if the titles match and the authors match, or either side has no
+ * author (books imported from the old sheet have none).
+ */
+function makeMatcher(books: { title: string; author: string | null }[]) {
+	const byTitle = new Map<string, Set<string>>();
+	return {
+		add(b: { title: string; author: string | null }) {
+			const t = titleKey(b.title);
+			if (!byTitle.has(t)) byTitle.set(t, new Set());
+			byTitle.get(t)!.add(norm(b.author));
+		},
+		has(b: { title: string; author: string | null }) {
+			const authors = byTitle.get(titleKey(b.title));
+			if (!authors) return false;
+			const a = norm(b.author);
+			return a === '' || authors.has('') || authors.has(a);
+		},
+		init() {
+			for (const b of books) this.add(b);
+			return this;
+		}
+	}.init();
+}
+
+export interface ExistingBook {
+	title: string;
+	author: string | null;
+	external_id: string | null;
+}
+
+export const goodreadsExternalId = (id: string) => `goodreads:${id}`;
+
+export interface ImportPlan {
+	toImport: GoodreadsBook[];
+	duplicates: GoodreadsBook[];
+	unmapped: GoodreadsBook[];
+	counts: Record<ImportStatus, number>;
+}
+
+/** Decide what to import: skip unmapped shelves and books already in the app. */
+export function planImport(
+	books: GoodreadsBook[],
+	existing: ExistingBook[],
+	include: Record<ImportStatus, boolean>
+): ImportPlan {
+	const haveIds = new Set(existing.map((b) => b.external_id).filter(Boolean));
+	const have = makeMatcher(existing);
+	const inFile = makeMatcher([]);
+	const plan: ImportPlan = {
+		toImport: [],
+		duplicates: [],
+		unmapped: [],
+		counts: { finished: 0, reading: 0, up_next: 0, abandoned: 0 }
+	};
+	for (const b of books) {
+		if (!b.status) {
+			plan.unmapped.push(b);
+			continue;
+		}
+		const dup =
+			(b.goodreadsId && haveIds.has(goodreadsExternalId(b.goodreadsId))) ||
+			have.has(b) ||
+			inFile.has(b);
+		if (dup) {
+			plan.duplicates.push(b);
+			continue;
+		}
+		inFile.add(b);
+		if (!include[b.status]) continue;
+		plan.toImport.push(b);
+		plan.counts[b.status]++;
+	}
+	// Up next keeps the order you added them on Goodreads (oldest first), after the rest.
+	const upNext = plan.toImport
+		.filter((b) => b.status === 'up_next')
+		.sort((a, b) => (a.dateAdded ?? '').localeCompare(b.dateAdded ?? ''));
+	plan.toImport = [...plan.toImport.filter((b) => b.status !== 'up_next'), ...upNext];
+	return plan;
+}
+
+/** Book row for the database. No goals, no logs; dates best-effort from Goodreads. */
+export function toBookRow(b: GoodreadsBook, today: ISODate) {
+	const status = b.status!;
+	const started =
+		status === 'reading'
+			? (b.dateAdded ?? today)
+			: status === 'finished'
+				? (b.dateRead ?? b.dateAdded ?? today)
+				: (b.dateAdded ?? today);
+	return {
+		title: b.title,
+		author: b.author,
+		total_pages: b.pages,
+		external_id: b.goodreadsId ? goodreadsExternalId(b.goodreadsId) : null,
+		cover_url: null,
+		status,
+		start_percent: 0,
+		started_on: started,
+		finished_on: status === 'finished' ? (b.dateRead ?? b.dateAdded) : null,
+		goal_type: null,
+		goal_date: null,
+		goal_pace: null,
+		due_date: null
+	};
+}

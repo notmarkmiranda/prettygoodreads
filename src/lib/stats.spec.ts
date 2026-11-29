@@ -102,6 +102,21 @@ describe('stats match the old Summary tab', () => {
 		expect(b['Spin Selling'].avgPercentPerDay).toBeCloseTo(100 / 13);
 	});
 
+	it('leaves duration and pace blank for books with no logs (imported)', () => {
+		const imported = {
+			id: 'gr',
+			title: 'Imported',
+			status: 'finished' as const,
+			start_percent: 0,
+			started_on: '2025-06-01',
+			finished_on: '2025-06-01'
+		};
+		const [s] = perBook([imported], [], '2026-11-29');
+		expect(s).toMatchObject({ daysTaken: null, avgPercentPerDay: null, pages: 0 });
+		// Still counts as a finished book in its month.
+		expect(monthly([imported], [])[0]).toMatchObject({ period: '2025-06', booksFinished: 1 });
+	});
+
 	it('best day', () => {
 		// Project Hail Mary, Sep 7: 68% → 84% of 536 pages = 85.76.
 		expect(bestDay(days)).toEqual({ date: '2026-09-07', pages: 86 });

@@ -38,7 +38,8 @@ export interface BookStats {
 	daysTaken: number | null;
 	daysLogged: number;
 	pages: number;
-	avgPercentPerDay: number;
+	/** Null when the book has no logs (e.g. imported from Goodreads). */
+	avgPercentPerDay: number | null;
 }
 
 function periods(books: StatsBook[], days: StatsDay[], key: (d: ISODate) => string): PeriodStats[] {
@@ -102,10 +103,11 @@ export function perBook(books: StatsBook[], days: StatsDay[], today: ISODate): B
 				status: b.status,
 				startedOn: b.started_on,
 				finishedOn: b.finished_on,
-				daysTaken: b.finished_on ? span : null,
+				// Without logs (an imported book) the start date is a guess, so don't claim a duration.
+				daysTaken: b.finished_on && ds.length ? span : null,
 				daysLogged: new Set(ds.map((d) => d.logged_on)).size,
 				pages: Math.round(ds.reduce((s, d) => s + (d.pages ?? 0), 0)),
-				avgPercentPerDay: ds.length ? (current - b.start_percent) / ds.length : 0
+				avgPercentPerDay: ds.length ? (current - b.start_percent) / ds.length : null
 			};
 		})
 		.sort((a, b) => b.startedOn.localeCompare(a.startedOn));

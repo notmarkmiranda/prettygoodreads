@@ -69,6 +69,18 @@ Books on the Up next shelf have `status = 'up_next'`. Library holds use five fie
 
 Everything that reads holds goes through `src/lib/holds.ts`, so the screens wouldn't change.
 
+## Goodreads import
+
+Settings → **Import from Goodreads** (`/import`) reads Goodreads' "Export Library" CSV in the browser. Goodreads has had no public API since 2020. Shelves map as follows: read → finished (dated by Date Read), currently-reading → reading (started on Date Added), to-read → bottom of Up next (oldest added first), and a custom DNF/abandoned shelf → abandoned. Other shelves are skipped.
+
+- **Duplicates:** books already in the app are skipped, matched by Goodreads ID or by title (series suffix ignored) plus author, where a missing author on either side still counts as a match.
+- **Review list:** you can untick individual books before importing.
+- **Undo:** the whole import can be undone.
+- **No logs:** Goodreads has no daily progress, so imported books arrive without logs. They count toward books finished, not pages or days, and per-book duration and pace show "–".
+- **Not imported:** ratings and reviews.
+
+Logic and tests are in `src/lib/goodreads.ts`.
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
