@@ -37,7 +37,7 @@ export default defineConfig({
 						}
 					]
 				},
-				workbox: {
+				generateSW: {
 					globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
 					// Browser-only SPA: nothing is prerendered, so the plugin's default prerendered/ glob is empty.
 					globStrict: false

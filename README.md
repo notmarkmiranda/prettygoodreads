@@ -1,56 +1,59 @@
-# sv
+# Pretty Good Reads
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+A personal reading tracker that replaces the "Book Progress" Google Sheet. Progress is logged as a percent, several books can be in progress at once, and each book can have a date or pace goal.
 
-## Creating a project
+**Stack:** SvelteKit 3 (browser-only, static build) · [Cinder](https://cinder.website/) components · Supabase (`reading` schema) · installable PWA · Vercel.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Setup
 
-```sh
-# create a new project
-npx sv create my-app
-```
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill in the publishable values:
+   - `PUBLIC_SUPABASE_URL`
+   - `PUBLIC_SUPABASE_ANON_KEY` (the publishable key, **never** the service-role key)
+3. `npm run dev`
 
-To recreate this project with the same configuration:
+## Database
 
-```sh
-# recreate this project
-npx sv@1.7.1 create --template minimal --types ts --add prettier vitest="usages:unit" --install npm .
-```
+The app shares the `family-journal` Supabase project, so everything lives in its own schema, `reading`. Nothing outside it is touched except references to `auth.users`.
 
-## Adding features
+1. Apply `supabase/migrations/*.sql` to the project.
+2. **Manual step:** in the Supabase dashboard, open **Project Settings → Data API → Exposed schemas**, add `reading` next to the existing schemas, and save. This only adds to the list, so other apps are unaffected. Until this is done, the app gets "schema must be one of the following" errors.
+3. Run the Supabase security and performance advisors.
 
-Add features to your project with `sv add`:
+What the migration creates:
 
-```sh
-npx sv add
-```
+| Object                       | Purpose                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `reading.books`              | One row per book, with an optional `date` or `pace` goal and a library due date                 |
+| `reading.logs`               | Percent logged per book per day (several per day allowed)                                       |
+| `reading.daily_progress`     | View: highest percent per book per day, the change from the previous logged day, and pages read |
+| `reading.sync_book_status()` | Trigger: a log at 100% finishes the book; removing it reopens the book                          |
 
-For example, to add Tailwind CSS:
+RLS restricts every row to its owner, and only `authenticated` has grants (nothing for `anon`).
 
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+### Moving to its own project later
 
 ```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+pg_dump --schema=reading "$OLD_DB_URL" > reading.sql
+psql "$NEW_DB_URL" < reading.sql
+# then: update reading.books/logs set user_id = '<new auth user id>';
 ```
 
-## Building
+Swap the two env vars and redeploy.
 
-To create a production version of your app:
+## Sign-in
 
-```sh
-npm run build
-```
+Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
 
-You can preview the production build with `npm run preview`.
+## Scripts
 
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+| Command         | What it does                                               |
+| --------------- | ---------------------------------------------------------- |
+| `npm run dev`   | Dev server                                                 |
+| `npm run build` | Static build into `build/`                                 |
+| `npm test`      | Unit tests (goal and status math in `src/lib/progress.ts`) |
+| `npm run check` | Type check                                                 |
+
+## Dates
+
+Logs and start dates are always sent as the **device's local date**. The database `current_date` default runs in UTC and is only a fallback.
