@@ -116,8 +116,8 @@ export function perBook(books: StatsBook[], days: StatsDay[], today: ISODate): B
 /**
  * Bars for the monthly chart: up to the last 12 months ending at `today`, starting
  * no earlier than your first month with any reading, zero-filled, oldest first.
- * Labels are unique (the chart rejects duplicates): "Jan", or "Jan 26" when the
- * range spans two years.
+ * Labels are unique (the chart rejects duplicates) and short: "Mar", with the
+ * year added on the first bar and on January when the range spans two years.
  */
 export function chartMonths(
 	months: PeriodStats[],
@@ -137,8 +137,11 @@ export function chartMonths(
 	if (keys.length === 0) return [];
 	const spansYears = keys[0].slice(0, 4) !== keys[keys.length - 1].slice(0, 4);
 	const fmt = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
-	return keys.map((k) => {
+	// Short labels so 12 bars fit a phone: the year only where it changes (first
+	// bar and January). Month names never repeat within 12 months, so labels stay unique.
+	return keys.map((k, i) => {
 		const label = fmt.format(new Date(`${k}-01T00:00:00Z`));
-		return { month: spansYears ? `${label} ${k.slice(2, 4)}` : label, pages: pages.get(k) ?? 0 };
+		const showYear = spansYears && (i === 0 || k.endsWith('-01'));
+		return { month: showYear ? `${label} ${k.slice(2, 4)}` : label, pages: pages.get(k) ?? 0 };
 	});
 }

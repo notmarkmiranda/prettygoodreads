@@ -145,12 +145,12 @@ describe('chartMonths', () => {
 		const bars = chartMonths(ms, '2027-03-10');
 		expect(bars.map((b) => b.month)).toEqual([
 			'Sep 26',
-			'Oct 26',
-			'Nov 26',
-			'Dec 26',
+			'Oct',
+			'Nov',
+			'Dec',
 			'Jan 27',
-			'Feb 27',
-			'Mar 27'
+			'Feb',
+			'Mar'
 		]);
 		expect(bars.at(-1)!.pages).toBe(0);
 		expect(chartMonths(ms, '2028-01-10')).toHaveLength(12);
@@ -169,6 +169,20 @@ describe('chartMonths', () => {
 		});
 		const bars = chartMonths(old, '2026-11-29');
 		expect(new Set(bars.map((b) => b.month)).size).toBe(bars.length);
+		expect(bars.map((b) => b.month)).toEqual([
+			'Dec 25',
+			'Jan 26',
+			'Feb',
+			'Mar',
+			'Apr',
+			'May',
+			'Jun',
+			'Jul',
+			'Aug',
+			'Sep',
+			'Oct',
+			'Nov'
+		]);
 	});
 
 	it('is empty with no history', () => {

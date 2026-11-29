@@ -53,7 +53,9 @@
 	});
 
 	// Last 12 months for the chart (unique labels; the table below has every month).
-	const chartData = $derived(chartMonths(months, localToday()));
+	// Last 6 months (from your first month of reading): 12 month labels don't fit the
+	// page column legibly. The table below lists every month.
+	const chartData = $derived(chartMonths(months, localToday(), 6));
 	const rows = $derived(view === 'month' ? months : years);
 	const fmtNum = (n: number) => n.toLocaleString();
 </script>
@@ -79,7 +81,7 @@
 	{#if chartData.some((m) => m.pages > 0)}
 		<section>
 			<BarChart
-				label="Pages read, last 12 months"
+				label={`Pages read, last ${chartData.length} ${chartData.length === 1 ? 'month' : 'months'}`}
 				data={chartData}
 				categoryKey="month"
 				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
