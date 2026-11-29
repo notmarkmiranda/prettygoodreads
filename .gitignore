@@ -22,3 +22,7 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# One-time import inputs/outputs (personal data)
+*.csv
+import.sql

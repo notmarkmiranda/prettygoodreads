@@ -41,6 +41,18 @@ psql "$NEW_DB_URL" < reading.sql
 
 Swap the two env vars and redeploy.
 
+## Importing the old sheet (one time, done)
+
+`scripts/import-sheet.mjs` turns a CSV export of the sheet's **Daily Log** tab into SQL:
+
+```sh
+node scripts/import-sheet.mjs daily-log.csv <auth-user-id> > import.sql
+```
+
+Run `import.sql` in the Supabase SQL editor. It runs in one transaction, refuses to run if the user already has books, and needs no service-role key. The script prints per-book, monthly and yearly totals to compare with the sheet's Summary tab. Don't commit the CSV or the SQL; they contain personal reading data.
+
+Stats sum the view's exact `pages` column and round once at the end. Summing the per-day rounded `pages_read` drifts by a few pages per book.
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
