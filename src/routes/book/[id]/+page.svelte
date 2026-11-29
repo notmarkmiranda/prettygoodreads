@@ -10,6 +10,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
+	import CoverPicker from '#lib/components/CoverPicker.svelte';
+	import type { BookResult } from '#lib/openlibrary.ts';
 	import {
 		getBook,
 		listLogs,
@@ -100,6 +102,18 @@
 		});
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
+
+	let findingCover = $state(false);
+
+	// Attach the picked cover; keep an existing external_id if the book already has one.
+	const pickCover = (r: BookResult) =>
+		run(async () => {
+			await updateBook(id, {
+				cover_url: r.coverUrl,
+				external_id: book?.external_id ?? r.externalId
+			});
+			findingCover = false;
+		});
 </script>
 
 <a class="back" href="/">← Back</a>
@@ -132,6 +146,26 @@
 				</Badge>
 			</div>
 		</header>
+
+		{#if !book.cover_url}
+			{#if findingCover}
+				<CoverPicker
+					title={book.title}
+					author={book.author}
+					onpick={pickCover}
+					oncancel={() => (findingCover = false)}
+				/>
+			{:else}
+				<div class="find-cover">
+					<Button
+						variant="soft"
+						size="sm"
+						label="Find cover"
+						onclick={() => (findingCover = true)}
+					/>
+				</div>
+			{/if}
+		{/if}
 
 		<div class="progress-row">
 			<Progress value={s.current} max={100} ariaLabel="Progress" />
@@ -316,6 +350,9 @@
 	}
 	.cover.big {
 		width: 5rem;
+	}
+	.find-cover {
+		margin: -0.25rem 0 1rem;
 	}
 	.progress-row {
 		display: grid;
