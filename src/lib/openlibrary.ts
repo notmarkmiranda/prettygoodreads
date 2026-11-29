@@ -6,6 +6,8 @@ export interface BookResult {
 	author: string | null;
 	coverUrl: string | null;
 	pages: number | null;
+	/** Every listed author, for match checks. */
+	authors: string[];
 }
 
 interface Doc {
@@ -40,14 +42,12 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 	return patch;
 }
 
-export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookResult[]> {
-	const q = query.trim();
-	if (q.length < 2) return [];
-	const url = new URL('https://openlibrary.org/search.json');
-	url.searchParams.set('q', q);
-	url.searchParams.set('fields', 'key,title,author_name,cover_i,number_of_pages_median,isbn');
-	url.searchParams.set('limit', '10');
+const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn';
 
+async function search(params: Record<string, string>, signal?: AbortSignal): Promise<BookResult[]> {
+	const url = new URL('https://openlibrary.org/search.json');
+	for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+	url.searchParams.set('fields', FIELDS);
 	const res = await fetch(url, { signal });
 	if (!res.ok) throw new Error(`Open Library search failed (${res.status})`);
 	const body = (await res.json()) as { docs: Doc[] };
@@ -56,6 +56,29 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
 		title: d.title,
 		author: d.author_name?.[0] ?? null,
 		coverUrl: d.cover_i ? coverUrl(d.cover_i) : null,
-		pages: d.number_of_pages_median ?? null
+		pages: d.number_of_pages_median ?? null,
+		authors: d.author_name ?? []
 	}));
+}
+
+export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookResult[]> {
+	const q = query.trim();
+	if (q.length < 2) return [];
+	return search({ q, limit: '10' }, signal);
+}
+
+/** Exact lookup by ISBN (any edition of the work). */
+export function searchByIsbn(isbn: string, signal?: AbortSignal): Promise<BookResult[]> {
+	return search({ q: `isbn:${isbn}`, limit: '3' }, signal);
+}
+
+/** Fielded title + author search, for matching an existing book. */
+export function searchByTitleAuthor(
+	title: string,
+	author: string | null,
+	signal?: AbortSignal
+): Promise<BookResult[]> {
+	const params: Record<string, string> = { title, limit: '5' };
+	if (author) params.author = author;
+	return search(params, signal);
 }
