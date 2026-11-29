@@ -129,28 +129,64 @@ export function estimatedFinish(
 	return addDays(today, Math.ceil((100 - current) / pace));
 }
 
+export interface TodayTarget {
+	/** Percent to reach by the end of today (capped at 100). */
+	target: number;
+	/** Where today started: the last value logged before today. */
+	startOfDay: number;
+	/** Where you are now (today's log, or startOfDay if none yet). */
+	current: number;
+	/** Percentage points still to go today (0 once reached). */
+	remaining: number;
+	reached: boolean;
+	loggedToday: boolean;
+}
+
 /**
- * Today's indicator: green if today's gain meets the target, red if not,
+ * Today's target: start of day + the day's pace. The pace is the goal pace,
+ * or for a date goal the required pace as of the start of the day, so the
+ * target doesn't move as you log. Null without a goal or once the book is done.
+ */
+export function todayTarget(
+	book: BookGoal,
+	days: DayProgress[],
+	today: ISODate
+): TodayTarget | null {
+	const startOfDay = percentBefore(book, days, today);
+	if (startOfDay >= 100) return null;
+
+	let pace: number | null = null;
+	if (book.goal_type === 'pace') pace = book.goal_pace;
+	else if (book.goal_type === 'date') pace = requiredPace(startOfDay, book.goal_date, today);
+	if (pace === null) return null;
+
+	const todayRow = days.find((d) => d.logged_on === today);
+	const current = todayRow?.percent ?? startOfDay;
+	// Round to one decimal so "21%" and the stored percent compare cleanly.
+	const target = Math.min(Math.round((startOfDay + pace) * 10) / 10, 100);
+	const remaining = Math.max(Math.round((target - current) * 10) / 10, 0);
+	return {
+		target,
+		startOfDay,
+		current,
+		remaining,
+		reached: remaining === 0,
+		loggedToday: !!todayRow
+	};
+}
+
+/**
+ * Today's indicator: green if today's target is reached, red if not,
  * null if nothing has been logged today or there's no goal.
- * The target is measured from the start of the day so it doesn't move as you log.
  */
 export function todayIndicator(
 	book: BookGoal,
 	days: DayProgress[],
 	today: ISODate
 ): 'green' | 'red' | null {
-	const todayRow = days.find((d) => d.logged_on === today);
-	if (!todayRow) return null;
-
-	const startOfDay = percentBefore(book, days, today);
-	const gain = todayRow.percent - startOfDay;
-
-	let target: number | null = null;
-	if (book.goal_type === 'pace') target = book.goal_pace;
-	else if (book.goal_type === 'date') target = requiredPace(startOfDay, book.goal_date, today);
-	if (target === null) return null;
-
-	return gain >= target ? 'green' : 'red';
+	const t = todayTarget(book, days, today);
+	if (!t || !t.loggedToday) return null;
+	return t.reached ? 'green' : 'red';
 }
 
 /** Warn if the due date is within 3 days (or past), or the estimate lands after it. */
@@ -178,6 +214,7 @@ export function summarize(book: BookGoal, days: DayProgress[], today: ISODate) {
 		averagePace: pace,
 		estFinish,
 		today: todayIndicator(book, days, today),
+		todayTarget: todayTarget(book, days, today),
 		dueWarning: dueWarning(book.due_date, estFinish, today)
 	};
 }

@@ -12,6 +12,7 @@ import {
 	requiredPace,
 	summarize,
 	todayIndicator,
+	todayTarget,
 	type BookGoal,
 	type DayProgress
 } from './progress';
@@ -166,5 +167,56 @@ describe('summarize', () => {
 		expect(s.status).toBe('ahead');
 		expect(s.requiredPace).toBe(4.5);
 		expect(s.dueWarning).toBe(false);
+	});
+});
+
+describe('todayTarget', () => {
+	// The screenshot case: pace goal 5%/day, started the day at 16%, logged 20%.
+	const flawless: BookGoal = { ...paceGoal, goal_pace: 5, started_on: '2026-11-25' };
+	const days: DayProgress[] = [
+		{ logged_on: '2026-11-25', percent: 10, delta: 10 },
+		{ logged_on: '2026-11-26', percent: 13, delta: 3 },
+		{ logged_on: '2026-11-27', percent: 16, delta: 3 },
+		{ logged_on: '2026-11-28', percent: 20, delta: 4 }
+	];
+
+	it('is start of day plus the goal pace', () => {
+		expect(todayTarget(flawless, days, '2026-11-28')).toMatchObject({
+			target: 21,
+			startOfDay: 16,
+			current: 20,
+			remaining: 1,
+			reached: false,
+			loggedToday: true
+		});
+	});
+
+	it('shows the target before anything is logged today', () => {
+		expect(todayTarget(flawless, days, '2026-11-29')).toMatchObject({
+			target: 25,
+			current: 20,
+			remaining: 5,
+			loggedToday: false
+		});
+	});
+
+	it('uses the start-of-day required pace for a date goal', () => {
+		// Start of Nov 11: 45%, 10 days left → 5.5%/day → 50.5%.
+		const d = [{ logged_on: '2026-11-10', percent: 45, delta: 45 }];
+		expect(todayTarget(dateGoal, d, '2026-11-11')?.target).toBe(50.5);
+	});
+
+	it('is reached at or above the target, and capped at 100', () => {
+		const hit = [...days.slice(0, 3), { logged_on: '2026-11-28', percent: 21, delta: 5 }];
+		expect(todayTarget(flawless, hit, '2026-11-28')?.reached).toBe(true);
+		const nearEnd = [{ logged_on: '2026-11-27', percent: 98, delta: 98 }];
+		expect(todayTarget(flawless, nearEnd, '2026-11-28')?.target).toBe(100);
+	});
+
+	it('is null with no goal or a finished book', () => {
+		expect(todayTarget(noGoal, days, '2026-11-28')).toBeNull();
+		expect(
+			todayTarget(flawless, [{ logged_on: '2026-11-27', percent: 100, delta: 100 }], '2026-11-28')
+		).toBeNull();
 	});
 });

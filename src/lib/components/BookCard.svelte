@@ -12,6 +12,7 @@
 
 	const today = localToday();
 	const s = $derived(summarize(book, days, today));
+	const t = $derived(s.todayTarget);
 
 	const STATUS: Record<GoalStatus, { label: string; variant: 'success' | 'info' | 'warning' }> = {
 		ahead: { label: 'Ahead', variant: 'success' },
@@ -45,11 +46,6 @@
 				{#if s.status}<Badge variant={STATUS[s.status].variant}>
 						{STATUS[s.status].label}
 					</Badge>{/if}
-				{#if s.today}
-					<span class={`today ${s.today}`}>
-						{s.today === 'green' ? 'Hit today’s target' : 'Below today’s target'}
-					</span>
-				{/if}
 			</div>
 		</div>
 		<strong class="percent">{pct(s.current)}</strong>
@@ -57,13 +53,23 @@
 
 	<Progress value={s.current} max={100} ariaLabel={`${book.title} progress`} />
 
+	{#if t}
+		<p class={`target ${t.reached ? 'hit' : t.loggedToday ? 'short' : 'open'}`}>
+			<span class="label">Today’s target</span>
+			<strong>{pct(t.target, 1)}</strong>
+			<span class="detail">
+				{#if t.reached}✓ hit{:else}{pct(t.remaining, 1)} to go{/if}
+			</span>
+		</p>
+	{/if}
+
 	<ul class="facts">
 		{#if s.requiredPace !== null && book.goal_date}
 			<li>
 				Need <strong>{pct(s.requiredPace, 1)}/day</strong> to finish by {formatDate(book.goal_date)}
 			</li>
 		{:else if book.goal_type === 'pace' && book.goal_pace}
-			<li>Goal pace {pct(book.goal_pace, 1)}/day · expected {pct(s.expected)} today</li>
+			<li>Goal pace {pct(book.goal_pace, 1)}/day</li>
 		{/if}
 		<li>
 			{#if s.estFinish}Estimated finish {formatDate(s.estFinish)}{:else}Log a few days to see an
@@ -125,23 +131,33 @@
 	.facts strong {
 		color: var(--cinder-text-default);
 	}
-	.today {
-		font-size: var(--cinder-text-sm);
+	.target {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0.6rem 0.75rem;
+		border-radius: 0.5rem;
+		background: var(--cinder-surface-inset);
+		font-variant-numeric: tabular-nums;
+	}
+	.target .label {
+		color: var(--cinder-text-muted);
+	}
+	.target strong {
+		font-size: 1.15rem;
+	}
+	.target .detail {
+		margin-inline-start: auto;
 		font-weight: 600;
 	}
-	.today::before {
-		content: '';
-		display: inline-block;
-		width: 0.6rem;
-		height: 0.6rem;
-		margin-inline-end: 0.35rem;
-		border-radius: 50%;
-		background: currentColor;
+	.target.hit {
+		background: var(--cinder-status-success-background);
 	}
-	.today.green {
+	.target.hit .detail {
 		color: var(--cinder-status-success-text);
 	}
-	.today.red {
+	.target.short .detail {
 		color: var(--cinder-status-danger-text);
 	}
 </style>
