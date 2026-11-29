@@ -204,6 +204,35 @@ export async function createBooks(rows: Partial<BookInput>[]): Promise<string[]>
 	return ids;
 }
 
+/**
+ * Move a reading or abandoned book back to the top of Up next. Its logs are
+ * removed (an unstarted book shouldn't count toward stats); the returned undo
+ * puts the status and logs back exactly.
+ */
+export async function unstartBook(book: Book, logs: Log[]): Promise<() => Promise<void>> {
+	if (logs.length) check(await db().from('logs').delete().eq('book_id', book.id));
+	check(await db().from('books').update({ status: 'up_next' }).eq('id', book.id));
+	await placeUpNext(book.id, 1);
+	const previous = book.status;
+	return async () => {
+		check(await db().from('books').update({ status: previous }).eq('id', book.id));
+		if (logs.length) {
+			check(
+				await db()
+					.from('logs')
+					.insert(
+						logs.map((l) => ({
+							book_id: book.id,
+							logged_on: l.logged_on,
+							percent: l.percent,
+							created_at: l.created_at
+						}))
+					)
+			);
+		}
+	};
+}
+
 /** Fill missing ISBNs on many books in one call (Goodreads re-import). Returns how many changed. */
 export async function setIsbns(rows: { id: string; isbn: string }[]): Promise<number> {
 	let total = 0;

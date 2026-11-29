@@ -8,6 +8,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
 	import { goto } from '$app/navigation';
+	import { offerUndo } from '#lib/undo.svelte.ts';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
@@ -24,6 +25,7 @@
 		updateLog,
 		deleteLog,
 		deleteBook,
+		unstartBook,
 		type Book,
 		type Log,
 		type ProgressRow
@@ -44,6 +46,7 @@
 	let busy = $state(false);
 	let confirmDeleteLog = $state<Log | null>(null);
 	let confirmDeleteBook = $state(false);
+	let confirmUnstart = $state(false);
 	let editingUpNext = $state<UpNextFormValue | null>(null);
 
 	async function load() {
@@ -108,6 +111,25 @@
 		});
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
+
+	// Back to the top of Up next; logs go with an undo that restores them.
+	async function unstart() {
+		if (!book) return;
+		busy = true;
+		error = '';
+		try {
+			const n = logs.length;
+			const restore = await unstartBook(book, logs);
+			offerUndo(
+				`Moved to Up next${n ? `, removed ${n} ${n === 1 ? 'log' : 'logs'}` : ''} · ${book.title}`,
+				restore
+			);
+			await goto('/up-next');
+		} catch (e) {
+			error = (e as Error).message;
+			busy = false;
+		}
+	}
 
 	const saveUpNext = (v: UpNextFormValue) =>
 		run(async () => {
@@ -324,6 +346,14 @@
 					onclick={() => setStatus('reading')}
 				/>
 			{/if}
+			{#if book.status === 'reading' || book.status === 'abandoned'}
+				<Button
+					variant="ghost"
+					label="Move back to Up next"
+					loading={busy}
+					onclick={() => (logs.length ? (confirmUnstart = true) : unstart())}
+				/>
+			{/if}
 		</div>
 
 		<h2>Log history</h2>
@@ -414,6 +444,17 @@
 		run(() => deleteLog(log.id));
 	}}
 	onCancel={() => (confirmDeleteLog = null)}
+/>
+
+<ConfirmDialog
+	bind:open={confirmUnstart}
+	title="Move back to Up next?"
+	description={`This removes its ${logs.length} ${logs.length === 1 ? 'log' : 'logs'} so they don't count in your stats. You can undo right after.`}
+	confirmLabel="Move to Up next"
+	onConfirm={() => {
+		confirmUnstart = false;
+		unstart();
+	}}
 />
 
 <ConfirmDialog
