@@ -9,6 +9,8 @@ export interface BookResult {
 	pages: number | null;
 	/** Every listed author, for match checks. */
 	authors: string[];
+	/** ISBN-13, when the result is a specific edition (ISBN lookups, Google Books). */
+	isbn?: string | null;
 }
 
 interface Doc {
@@ -28,11 +30,12 @@ interface BookMetadata {
 	author: string | null;
 	total_pages: number | null;
 	external_id: string | null;
+	isbn?: string | null;
 }
 
 /**
  * The update for attaching a search result to an existing book: cover, author,
- * page count and Open Library ID, each only where the book has none.
+ * page count, ID and ISBN, each only where the book has none.
  */
 export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetadata> {
 	const patch: Partial<BookMetadata> = {};
@@ -40,6 +43,7 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 	if (!book.author?.trim() && r.author) patch.author = r.author;
 	if (!book.total_pages && r.pages) patch.total_pages = r.pages;
 	if (!book.external_id) patch.external_id = r.externalId;
+	if (!book.isbn && r.isbn) patch.isbn = r.isbn;
 	return patch;
 }
 
@@ -75,9 +79,70 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
 	return search({ q, limit: '10' }, signal);
 }
 
-/** Exact lookup by ISBN (any edition of the work). */
+/** Exact lookup by ISBN (any edition of the work) in the search index. */
 export function searchByIsbn(isbn: string, signal?: AbortSignal): Promise<BookResult[]> {
 	return search({ q: `isbn:${isbn}`, limit: '3' }, signal);
+}
+
+interface BooksApiEntry {
+	key: string;
+	title: string;
+	subtitle?: string;
+	authors?: { name: string }[];
+	number_of_pages?: number;
+	cover?: { small?: string; medium?: string; large?: string };
+}
+
+/** Open Library's Books API: one edition by ISBN, read from the catalog rather than the search index. */
+async function booksApi(isbn: string, signal?: AbortSignal): Promise<BookResult | null> {
+	const url = new URL('https://openlibrary.org/api/books');
+	url.searchParams.set('bibkeys', `ISBN:${isbn}`);
+	url.searchParams.set('format', 'json');
+	url.searchParams.set('jscmd', 'data');
+	const res = await fetch(url, { signal, headers: requestHeaders });
+	if (!res.ok) throw new Error(`Open Library lookup failed (${res.status})`);
+	const e = ((await res.json()) as Record<string, BooksApiEntry>)[`ISBN:${isbn}`];
+	if (!e) return null;
+	const authors = (e.authors ?? []).map((a) => a.name);
+	const cover = e.cover?.medium ?? e.cover?.large ?? e.cover?.small ?? null;
+	return {
+		externalId: e.key,
+		title: e.title,
+		author: authors[0] ?? null,
+		coverUrl: cover ? cover.replace(/^http:/, 'https:') : null,
+		pages: e.number_of_pages ?? null,
+		authors,
+		isbn
+	};
+}
+
+/**
+ * Find an edition by ISBN-13. The search index lags new releases by weeks or
+ * months, so this falls back to the catalog, and (with `importMissing`) asks
+ * Open Library's /isbn/ endpoint, which imports books it doesn't have yet
+ * from its partner sources, then reads the catalog again.
+ */
+export async function lookupIsbn(
+	isbn: string,
+	opts: { importMissing?: boolean; signal?: AbortSignal } = {}
+): Promise<BookResult[]> {
+	const { signal } = opts;
+	const hits = await searchByIsbn(isbn, signal);
+	if (hits.length) return hits.map((h) => ({ ...h, isbn }));
+	const found = await booksApi(isbn, signal);
+	if (found || !opts.importMissing) return found ? [found] : [];
+	try {
+		const res = await fetch(`https://openlibrary.org/isbn/${isbn}.json`, {
+			signal,
+			headers: requestHeaders
+		});
+		if (!res.ok) return [];
+	} catch (e) {
+		if ((e as Error).name === 'AbortError') throw e;
+		return [];
+	}
+	const imported = await booksApi(isbn, signal);
+	return imported ? [imported] : [];
 }
 
 /** Fielded title + author search, for matching an existing book. */

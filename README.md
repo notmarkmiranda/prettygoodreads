@@ -10,6 +10,7 @@ A personal reading tracker that replaces the "Book Progress" Google Sheet. Progr
 2. Copy `.env.example` to `.env` and fill in the publishable values:
    - `PUBLIC_SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY` (the publishable key, **never** the service-role key)
+   - `PUBLIC_GOOGLE_BOOKS_KEY` (optional; see [Book search](#book-search))
 3. `npm run dev`
 
 ## Database
@@ -93,6 +94,15 @@ Logic and tests are in `src/lib/goodreads.ts`.
   select id from auth.users where email = '<their email>';
   ```
 
+## Book search
+
+Add book and Find cover search **Open Library** and, when `PUBLIC_GOOGLE_BOOKS_KEY` is set, **Google Books** at the same time (`src/lib/bookSearch.ts`). Open Library's search index can lag new releases by months; Google usually has them within days.
+
+- **Merging:** Open Library results come first; a Google result is added only if it's a different book (same ISBN, or same title and author, counts as the same), otherwise it fills in a missing cover, page count or ISBN. Results are then ordered by how many typed words appear in the title and author (`src/lib/searchMerge.ts`).
+- **ISBN search:** typing or pasting an ISBN-10 or ISBN-13 (dashes fine) looks up that edition instead (`src/lib/isbn.ts` converts ISBN-10 to ISBN-13). Open Library is tried in order: search index → catalog (Books API) → its `/isbn/` endpoint, which imports books it doesn't have yet from partner sources → catalog again. Google is asked in parallel.
+- **Saved ISBN:** a book added or matched from a result with an ISBN keeps it, which helps later matching.
+- **Google key:** create an API key in Google Cloud with the Books API enabled, restricted to the Books API and to the site `prettygoodreads.vercel.app/*` (it ships in the app, so the restriction is what protects it). Free quota is 1,000 requests a day. Set it in Vercel and redeploy. Without it, search uses Open Library only.
+
 ## Matching books to Open Library
 
 Settings → **Match books** (`/match`) finds covers and page counts for books without a cover. The work runs **on the server** in the Supabase Edge Function `supabase/functions/reading-match-books`, so a locked phone or closed app doesn't stop it.
@@ -100,7 +110,7 @@ Settings → **Match books** (`/match`) finds covers and page counts for books w
 - **Starting:** the app sets `settings.match_requested_at` and calls the function with the person's sign-in. A Goodreads import starts it automatically.
 - **Batches:** the function replies right away, then works through that person's books with no cover and `ol_checked_at` null, ~1 Open Library request a second, in ~100 s batches. It starts its own next batch until none remain, then clears `match_requested_at`. `match_lock_until` makes sure only one batch runs per person.
 - **Self-healing:** if a chain breaks, the next app open sees unfinished work with nothing running and starts it again (`resumeMatchingIfStalled`).
-- **Matching rules:** ISBN lookup first, then title + author. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
+- **Matching rules:** ISBN lookup first (search index, then the catalog, which has new releases the index lacks), then title + author. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
 - **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
 - **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
 

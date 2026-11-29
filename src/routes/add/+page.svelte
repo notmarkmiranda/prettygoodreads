@@ -9,7 +9,8 @@
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import { page } from '$app/state';
 	import { blankUpNext, upNextToBook } from '#lib/upNext.ts';
-	import { searchBooks, type BookResult } from '#lib/openlibrary.ts';
+	import type { BookResult } from '#lib/openlibrary.ts';
+	import { findBooks } from '#lib/bookSearch.ts';
 	import { createBook, listBooks, placeUpNext } from '#lib/data.ts';
 	import { arrangeUpNext, rankForPosition } from '#lib/holds.ts';
 	import { settings, loadSettings } from '#lib/settings.svelte.ts';
@@ -88,7 +89,7 @@
 		timer = setTimeout(async () => {
 			inflight = new AbortController();
 			try {
-				results = await searchBooks(v, inflight.signal);
+				results = await findBooks(v, inflight.signal);
 				searchError = '';
 			} catch (e) {
 				if ((e as Error).name !== 'AbortError') searchError = (e as Error).message;
@@ -98,7 +99,11 @@
 		}, 300);
 	}
 
+	// The picked edition's ISBN, saved with the book (helps later matching).
+	let pickedIsbn: string | null = null;
+
 	function open(fields: Partial<BookFormValue> = {}) {
+		pickedIsbn = null;
 		form = { ...blank(), ...fields };
 		upForm = { ...blankUpNext(), ...fields };
 	}
@@ -111,6 +116,7 @@
 			external_id: r.externalId,
 			total_pages: r.pages
 		});
+		pickedIsbn = r.isbn ?? null;
 	}
 
 	async function saveUpNext(v: UpNextFormValue) {
@@ -120,6 +126,7 @@
 			// started_on is a placeholder until Start reading sets it.
 			const created = await createBook({
 				...upNextToBook(v),
+				isbn: pickedIsbn,
 				start_percent: 0,
 				started_on: today,
 				goal_type: null,
@@ -146,7 +153,7 @@
 		busy = true;
 		saveError = '';
 		try {
-			await createBook({ ...v, author: v.author.trim() || null });
+			await createBook({ ...v, author: v.author.trim() || null, isbn: pickedIsbn });
 			await goto('/');
 		} catch (e) {
 			saveError = (e as Error).message;
@@ -184,7 +191,7 @@
 	<SearchField
 		id="search"
 		aria-label="Search books"
-		placeholder="Search by title or author"
+		placeholder="Title, author or ISBN"
 		value={query}
 		onValueChange={onQuery}
 		size="lg"

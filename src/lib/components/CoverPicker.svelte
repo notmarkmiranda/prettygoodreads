@@ -3,7 +3,8 @@
 	import Button from '@lostgradient/cinder/button';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import Alert from '@lostgradient/cinder/alert';
-	import { searchBooks, type BookResult } from '#lib/openlibrary.ts';
+	import type { BookResult } from '#lib/openlibrary.ts';
+	import { findBooks } from '#lib/bookSearch.ts';
 
 	interface Props {
 		title: string;
@@ -32,7 +33,7 @@
 		error = '';
 		try {
 			// Only results that actually have a cover are useful here.
-			results = (await searchBooks(q, inflight.signal)).filter((r) => r.coverUrl);
+			results = (await findBooks(q, inflight.signal)).filter((r) => r.coverUrl);
 		} catch (e) {
 			if ((e as Error).name !== 'AbortError') {
 				error = (e as Error).message;

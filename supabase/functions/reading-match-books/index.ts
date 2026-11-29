@@ -10,7 +10,7 @@
 // the person whose token started the job.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { runMatchBatch, type PendingBook } from '../_shared/matchJob.ts';
-import { configureOpenLibrary, searchByIsbn, searchByTitleAuthor } from '../_shared/openlibrary.ts';
+import { configureOpenLibrary, lookupIsbn, searchByTitleAuthor } from '../_shared/openlibrary.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
@@ -93,7 +93,8 @@ async function runBatch(userId: string, chain: number) {
 					const { count } = await pendingQuery().limit(0);
 					return count ?? 0;
 				},
-				searchByIsbn: (isbn) => searchByIsbn(isbn),
+				// Index first, then the catalog (new releases are often missing from the index).
+				searchByIsbn: (isbn) => lookupIsbn(isbn),
 				searchByTitleAuthor: (t, a) => searchByTitleAuthor(t, a),
 				sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 				now: () => Date.now()
