@@ -1,4 +1,5 @@
 import { db } from './supabase';
+import { assertWritable, readFrom } from './viewAs.svelte.ts';
 import type { BookGoal, DayProgress, ISODate } from './progress';
 import type { HoldFields } from './holds';
 
@@ -102,9 +103,7 @@ export async function listBooks(): Promise<Book[]> {
 	const out: Book[] = [];
 	for (let from = 0; ; from += PAGE) {
 		const rows = check(
-			await db()
-				.from('books')
-				.select('*')
+			await readFrom('books')
 				.order('started_on', { ascending: false })
 				.order('id')
 				.range(from, from + PAGE - 1)
@@ -115,20 +114,18 @@ export async function listBooks(): Promise<Book[]> {
 }
 
 export async function getBook(id: string): Promise<Book> {
-	return toBook(check(await db().from('books').select('*').eq('id', id).single()));
+	return toBook(check(await readFrom('books').eq('id', id).single()));
 }
 
 export async function listProgress(bookIds?: string[]): Promise<ProgressRow[]> {
-	let q = db().from('daily_progress').select('*').order('logged_on');
+	let q = readFrom('daily_progress').order('logged_on');
 	if (bookIds) q = q.in('book_id', bookIds);
 	return check(await q).map(toProgress);
 }
 
 export async function listLogs(bookId: string): Promise<Log[]> {
 	const rows = check(
-		await db()
-			.from('logs')
-			.select('*')
+		await readFrom('logs')
 			.eq('book_id', bookId)
 			.order('logged_on', { ascending: false })
 			.order('created_at', { ascending: false })
@@ -145,9 +142,7 @@ export async function listAllLogs(): Promise<Log[]> {
 	const out: Log[] = [];
 	for (let from = 0; ; from += PAGE) {
 		const rows = check(
-			await db()
-				.from('logs')
-				.select('*')
+			await readFrom('logs')
 				.order('logged_on')
 				.order('id')
 				.range(from, from + PAGE - 1)
@@ -164,6 +159,7 @@ export async function listAllLogs(): Promise<Log[]> {
 
 /** Insert a log and return its id (so it can be undone). */
 export async function addLog(bookId: string, loggedOn: ISODate, percent: number): Promise<string> {
+	assertWritable();
 	const row = check(
 		await db()
 			.from('logs')
@@ -175,14 +171,17 @@ export async function addLog(bookId: string, loggedOn: ISODate, percent: number)
 }
 
 export async function updateLog(id: string, loggedOn: ISODate, percent: number): Promise<void> {
+	assertWritable();
 	check(await db().from('logs').update({ logged_on: loggedOn, percent }).eq('id', id));
 }
 
 export async function deleteLog(id: string): Promise<void> {
+	assertWritable();
 	check(await db().from('logs').delete().eq('id', id));
 }
 
 export async function createBook(input: BookInput): Promise<Book> {
+	assertWritable();
 	return toBook(check(await db().from('books').insert(input).select('*').single()));
 }
 
@@ -191,6 +190,7 @@ export async function createBook(input: BookInput): Promise<Book> {
  * Up-next rows get consecutive ranks at the bottom from the database trigger.
  */
 export async function createBooks(rows: Partial<BookInput>[]): Promise<string[]> {
+	assertWritable();
 	const ids: string[] = [];
 	for (let i = 0; i < rows.length; i += 200) {
 		const data = check(
@@ -210,6 +210,7 @@ export async function createBooks(rows: Partial<BookInput>[]): Promise<string[]>
  * puts the status and logs back exactly.
  */
 export async function unstartBook(book: Book, logs: Log[]): Promise<() => Promise<void>> {
+	assertWritable();
 	if (logs.length) check(await db().from('logs').delete().eq('book_id', book.id));
 	check(await db().from('books').update({ status: 'up_next' }).eq('id', book.id));
 	await placeUpNext(book.id, 1);
@@ -235,6 +236,7 @@ export async function unstartBook(book: Book, logs: Log[]): Promise<() => Promis
 
 /** Fill missing ISBNs on many books in one call (Goodreads re-import). Returns how many changed. */
 export async function setIsbns(rows: { id: string; isbn: string }[]): Promise<number> {
+	assertWritable();
 	let total = 0;
 	for (let i = 0; i < rows.length; i += 500) {
 		const { data, error } = await db().rpc('set_isbns', { p_rows: rows.slice(i, i + 500) });
@@ -246,6 +248,7 @@ export async function setIsbns(rows: { id: string; isbn: string }[]): Promise<nu
 
 /** Delete many books by id (undoing an import). */
 export async function deleteBooks(ids: string[]): Promise<void> {
+	assertWritable();
 	for (let i = 0; i < ids.length; i += 200) {
 		check(
 			await db()
@@ -257,6 +260,7 @@ export async function deleteBooks(ids: string[]): Promise<void> {
 }
 
 export async function updateBook(id: string, patch: Partial<BookInput>): Promise<void> {
+	assertWritable();
 	check(await db().from('books').update(patch).eq('id', id));
 }
 
@@ -266,12 +270,14 @@ export async function updateBook(id: string, patch: Partial<BookInput>): Promise
  * can't end up half-moved.
  */
 export async function placeUpNext(bookId: string, rank: number | null): Promise<number> {
+	assertWritable();
 	const { data, error } = await db().rpc('place_up_next', { p_book: bookId, p_rank: rank });
 	if (error) throw new Error(error.message);
 	return Number(data);
 }
 
 export async function deleteBook(id: string): Promise<void> {
+	assertWritable();
 	check(await db().from('books').delete().eq('id', id));
 }
 

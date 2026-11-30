@@ -48,7 +48,9 @@
 	<h1 class="page-title">Currently reading</h1>
 	<nav class="bar-links" aria-label="More">
 		<Button variant="ghost" size="sm" href="/library" label="Library" />
-		<Button variant="ghost" size="sm" href="/settings" label="Settings" />
+		<span class="write-only">
+			<Button variant="ghost" size="sm" href="/settings" label="Settings" />
+		</span>
 	</nav>
 </header>
 
@@ -65,7 +67,7 @@
 				: 'Add a book to start tracking.'}
 			kind="first-use"
 		>
-			<Button href="/add" variant="primary" label="Add a book" />
+			<span class="write-only"><Button href="/add" variant="primary" label="Add a book" /></span>
 		</EmptyState>
 	{:else}
 		<div class="cards">

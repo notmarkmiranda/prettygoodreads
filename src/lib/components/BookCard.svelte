@@ -144,67 +144,69 @@
 
 	{#if s.dueWarning}<Alert variant="warning">{dueText}</Alert>{/if}
 
-	{#if logging}
-		<form class="quick" onsubmit={saveLog}>
-			<div class="quick-row">
-				{#if byPages}
-					<NumberInput
-						id={`quick-${book.id}`}
-						label="What page are you on?"
-						adornment={`of ${total}`}
-						size="lg"
-						commitWhileTyping
-						min={0}
-						value={entry}
-						onValueChange={(v) => (entry = v)}
-						inputmode="numeric"
-					/>
-				{:else}
-					<NumberInput
-						id={`quick-${book.id}`}
-						label="Where are you now?"
-						adornment="%"
-						size="lg"
-						commitWhileTyping
-						min={0}
-						value={entry}
-						onValueChange={(v) => (entry = v)}
-						inputmode="decimal"
-					/>
+	<div class="write-only">
+		{#if logging}
+			<form class="quick" onsubmit={saveLog}>
+				<div class="quick-row">
+					{#if byPages}
+						<NumberInput
+							id={`quick-${book.id}`}
+							label="What page are you on?"
+							adornment={`of ${total}`}
+							size="lg"
+							commitWhileTyping
+							min={0}
+							value={entry}
+							onValueChange={(v) => (entry = v)}
+							inputmode="numeric"
+						/>
+					{:else}
+						<NumberInput
+							id={`quick-${book.id}`}
+							label="Where are you now?"
+							adornment="%"
+							size="lg"
+							commitWhileTyping
+							min={0}
+							value={entry}
+							onValueChange={(v) => (entry = v)}
+							inputmode="decimal"
+						/>
+					{/if}
+				</div>
+				{#if byPages && entry !== null && !invalid}
+					<p class="hint">Page {entry} of {total} = <strong>{pct(percent, 1)}</strong></p>
+				{:else if byPages && entry !== null && entry > total}
+					<p class="hint warn">The book has {total} pages.</p>
+				{:else if !byPages && entry !== null && entry > 100}
+					<p class="hint warn">Percent can't be more than 100.</p>
 				{/if}
-			</div>
-			{#if byPages && entry !== null && !invalid}
-				<p class="hint">Page {entry} of {total} = <strong>{pct(percent, 1)}</strong></p>
-			{:else if byPages && entry !== null && entry > total}
-				<p class="hint warn">The book has {total} pages.</p>
-			{:else if !byPages && entry !== null && entry > 100}
-				<p class="hint warn">Percent can't be more than 100.</p>
-			{/if}
-			{#if lower}
-				<p class="hint warn">
-					Lower than where you are ({byPages ? `page ${currentPage}` : pct(s.current)}). You can
-					still save it.
-				</p>
-			{:else if percent === 100}
-				<p class="hint">100% marks the book finished.</p>
-			{/if}
-			{#if logError}<Alert variant="danger">{logError}</Alert>{/if}
-			<div class="quick-actions">
-				<Button
-					type="submit"
-					variant="primary"
-					size="lg"
-					loading={saving}
-					disabled={invalid}
-					label="Save"
-				/>
-				<Button variant="ghost" size="lg" label="Cancel" onclick={() => (logging = false)} />
-			</div>
-			<a class="other-day" href={`/book/${book.id}/log`}>Log a different day →</a>
-		</form>
-	{:else}
-		<Button variant="primary" size="lg" fullWidth label="Log progress" onclick={openLog} />
-	{/if}
+				{#if lower}
+					<p class="hint warn">
+						Lower than where you are ({byPages ? `page ${currentPage}` : pct(s.current)}). You can
+						still save it.
+					</p>
+				{:else if percent === 100}
+					<p class="hint">100% marks the book finished.</p>
+				{/if}
+				{#if logError}<Alert variant="danger">{logError}</Alert>{/if}
+				<div class="quick-actions">
+					<Button
+						type="submit"
+						variant="primary"
+						size="lg"
+						loading={saving}
+						disabled={invalid}
+						label="Save"
+					/>
+					<Button variant="ghost" size="lg" label="Cancel" onclick={() => (logging = false)} />
+				</div>
+				<a class="other-day" href={`/book/${book.id}/log`}>Log a different day →</a>
+			</form>
+		{:else}
+			<Button variant="primary" size="lg" fullWidth label="Log progress" onclick={openLog} />
+		{/if}
+	</div>
 </Card>
 
 <style>

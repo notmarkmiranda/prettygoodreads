@@ -196,7 +196,7 @@
 						oncancel={() => (findingCover = false)}
 					/>
 				{:else}
-					<div class="find-cover">
+					<div class="find-cover write-only">
 						<Button
 							variant="soft"
 							size="sm"
@@ -227,7 +227,7 @@
 				</div>
 			</dl>
 
-			<div class="actions">
+			<div class="actions write-only">
 				<Button href={`/book/${id}/start`} variant="primary" label="Start reading" />
 				{#if settings.library_holds && book.hold_status === 'waiting'}
 					<Button variant="secondary" label="Hold is ready" loading={busy} onclick={markReady} />
@@ -239,7 +239,7 @@
 				/>
 			</div>
 
-			<div class="danger-zone">
+			<div class="danger-zone write-only">
 				<Button
 					variant="soft-danger"
 					label="Remove from Up next"
@@ -282,7 +282,7 @@
 					oncancel={() => (findingCover = false)}
 				/>
 			{:else}
-				<div class="find-cover">
+				<div class="find-cover write-only">
 					<Button
 						variant="soft"
 						size="sm"
@@ -333,7 +333,7 @@
 				</div>{/if}
 		</dl>
 
-		<div class="actions">
+		<div class="actions write-only">
 			{#if book.status === 'reading'}
 				<Button href={`/book/${id}/log`} variant="primary" label="Log progress" />
 			{/if}
@@ -404,7 +404,7 @@
 							<span class="muted">
 								{#if pagesByDay.get(log.logged_on) !== undefined}{pagesByDay.get(log.logged_on)} pp{/if}
 							</span>
-							<span class="row-actions">
+							<span class="row-actions write-only">
 								<Button
 									size="sm"
 									variant="ghost"
@@ -425,7 +425,7 @@
 			</ul>
 		{/if}
 
-		<div class="danger-zone">
+		<div class="danger-zone write-only">
 			<Button
 				variant="soft-danger"
 				label="Delete book"

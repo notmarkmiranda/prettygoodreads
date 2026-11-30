@@ -36,12 +36,14 @@
 	{#if actions}
 		{@render actions()}
 	{:else}
-		<Button
-			href={`/book/${book.id}/start`}
-			size="sm"
-			variant={ready ? 'primary' : 'secondary'}
-			label="Start"
-		/>
+		<span class="write-only">
+			<Button
+				href={`/book/${book.id}/start`}
+				size="sm"
+				variant={ready ? 'primary' : 'secondary'}
+				label="Start"
+			/>
+		</span>
 	{/if}
 </li>
 

@@ -107,6 +107,13 @@ Add book and Find cover search **Open Library** and, when `PUBLIC_GOOGLE_BOOKS_K
 - **Saved ISBN:** a book added or matched from a result with an ISBN keeps it, which helps later matching.
 - **Google key:** create an API key in Google Cloud with the Books API enabled, restricted to the Books API and to the site `prettygoodreads.vercel.app/*` (it ships in the app, so the restriction is what protects it). Free quota is 1,000 requests a day. Set it in Vercel and redeploy. Without it, search uses Open Library only.
 
+## View as (admin, read-only)
+
+The admin can open a read-only view of someone's library to help test and fix things, **only if that person turns it on**: Settings → Privacy → "Let the app's admin view my library" (`settings.allow_admin_view`, off by default).
+
+- **Database:** `reading.admin_view_books/logs/progress(p_user)` are `security definer` and refuse unless the caller is in `reading.admins` and the person has opted in. There are no write functions, and normal owner-only RLS is unchanged. `admin_view_start(p_user)` records `settings.admin_viewed_at`, which the person sees in their Settings.
+- **App:** the admin dashboard shows **View as (read-only)** for opted-in people. While viewing, reads go through those functions (`src/lib/viewAs.svelte.ts`, `readFrom`), every write in `data.ts`, settings and matching throws `ReadOnlyError`, edit controls (`.write-only`) are hidden, screens that only make changes (Add, Import, Match, Settings, Log, Start) are blocked, and a banner shows who you're viewing with **Exit**. View mode lasts for the browser tab's session.
+
 ## Matching books to Open Library
 
 Settings → **Match books** (`/match`) finds covers and page counts for books without a cover. The work runs **on the server** in the Supabase Edge Function `supabase/functions/reading-match-books`, so a locked phone or closed app doesn't stop it.

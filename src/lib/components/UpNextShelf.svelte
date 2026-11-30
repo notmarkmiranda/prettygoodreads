@@ -16,7 +16,7 @@
 <section class="shelf" aria-labelledby="up-next-heading">
 	<div class="heading">
 		<h2 id="up-next-heading"><a href="/up-next">Up next</a></h2>
-		<a class="add" href="/add?to=up-next">+ Add</a>
+		<a class="add write-only" href="/add?to=up-next">+ Add</a>
 	</div>
 
 	{#if books.length === 0}

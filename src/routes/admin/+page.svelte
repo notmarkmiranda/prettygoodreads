@@ -5,6 +5,11 @@
 	import { db } from '#lib/supabase.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { localToday, daysBetween } from '#lib/progress.ts';
+	import Button from '@lostgradient/cinder/button';
+	import { goto } from '$app/navigation';
+	import { auth } from '#lib/auth.svelte.ts';
+	import { startViewAs } from '#lib/viewAs.svelte.ts';
+	import { applyViewedSettings } from '#lib/settings.svelte.ts';
 
 	// Owner-only usage overview. Access is enforced by reading.admin_stats(), which
 	// refuses anyone not in reading.admins; this page only displays what it returns.
@@ -23,6 +28,7 @@
 		days_logged_30d: number;
 		pages_30d: number;
 		library_holds: boolean;
+		allow_admin_view: boolean;
 	}
 
 	let users = $state<UserStats[] | null>(null);
@@ -65,6 +71,22 @@
 		}
 	);
 
+	// Read-only View as; only offered to people who turned it on in their Settings.
+	let viewError = $state('');
+	let opening = $state<string | null>(null);
+	async function viewAsUser(u: UserStats) {
+		opening = u.user_id;
+		viewError = '';
+		try {
+			applyViewedSettings(await startViewAs({ userId: u.user_id, email: u.email }));
+			await goto('/');
+		} catch (e) {
+			viewError = `Couldn't open ${u.email}: ${(e as Error).message}`;
+		} finally {
+			opening = null;
+		}
+	}
+
 	const lastSeen = (u: UserStats) => {
 		if (!u.last_log_on) return 'Never logged';
 		const d = daysBetween(u.last_log_on, today);
@@ -95,6 +117,7 @@
 
 	<section>
 		<h2>Users</h2>
+		{#if viewError}<Alert variant="danger">{viewError}</Alert>{/if}
 		<ul class="users">
 			{#each users as u (u.user_id)}
 				<li class="user">
@@ -134,12 +157,26 @@
 							<dd>{u.library_holds ? 'On' : 'Off'}</dd>
 						</div>
 					</dl>
+					{#if u.user_id !== auth.session?.user.id}
+						{#if u.allow_admin_view}
+							<Button
+								variant="secondary"
+								size="sm"
+								label="View as (read-only)"
+								loading={opening === u.user_id}
+								onclick={() => viewAsUser(u)}
+							/>
+						{:else}
+							<span class="muted hint">View as is off (they can turn it on in Settings)</span>
+						{/if}
+					{/if}
 				</li>
 			{/each}
 		</ul>
 		<p class="muted note">
-			Counts only. Book titles and reading details stay private to each person. Lists people who
-			have opened Pretty Good Reads, not every account in the shared Supabase project.
+			Counts only. Book titles and reading details stay private unless someone turns on admin
+			viewing in their Settings, which allows a read-only View as. Lists people who have opened
+			Pretty Good Reads, not every account in the shared Supabase project.
 		</p>
 	</section>
 {/if}
@@ -190,6 +227,9 @@
 		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
 		gap: 0.75rem;
 		margin: 0;
+	}
+	.hint {
+		font-size: var(--cinder-text-sm);
 	}
 	.nums dt {
 		font-size: var(--cinder-text-xs);

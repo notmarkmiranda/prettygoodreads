@@ -4,17 +4,28 @@
  * Settings, so other people using the app never see hold fields.
  */
 import { db } from './supabase';
+import { assertWritable } from './viewAs.svelte.ts';
 
 export interface Settings {
 	library_holds: boolean;
 	loan_days: number;
+	/** Lets the app admin open a read-only View as of your library. */
+	allow_admin_view: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { library_holds: false, loan_days: 21 };
+export const DEFAULT_SETTINGS: Settings = {
+	library_holds: false,
+	loan_days: 21,
+	allow_admin_view: false
+};
 
-export const settings = $state<Settings & { loaded: boolean; isAdmin: boolean }>({
+export const settings = $state<
+	Settings & { loaded: boolean; isAdmin: boolean; admin_viewed_at: string | null }
+>({
 	...DEFAULT_SETTINGS,
 	loaded: false,
+	// When the admin last opened View as for you (set by the database).
+	admin_viewed_at: null,
 	// Only controls whether the Admin link shows; the database enforces access.
 	isAdmin: false
 });
@@ -29,12 +40,17 @@ let loading: Promise<void> | null = null;
 export function loadSettings(): Promise<void> {
 	loading ??= (async () => {
 		const [{ data, error }, admin] = await Promise.all([
-			db().from('settings').select('library_holds, loan_days').maybeSingle(),
+			db()
+				.from('settings')
+				.select('library_holds, loan_days, allow_admin_view, admin_viewed_at')
+				.maybeSingle(),
 			db().from('admins').select('user_id').maybeSingle()
 		]);
 		if (!error && data) {
 			settings.library_holds = !!data.library_holds;
 			settings.loan_days = Number(data.loan_days) || DEFAULT_SETTINGS.loan_days;
+			settings.allow_admin_view = !!data.allow_admin_view;
+			settings.admin_viewed_at = (data.admin_viewed_at as string | null) ?? null;
 		} else if (!error && !data) {
 			await db()
 				.from('settings')
@@ -48,6 +64,7 @@ export function loadSettings(): Promise<void> {
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<void> {
+	assertWritable();
 	const next = { ...pick(settings), ...patch };
 	const { error } = await db()
 		.from('settings')
@@ -57,11 +74,22 @@ export async function saveSettings(patch: Partial<Settings>): Promise<void> {
 }
 
 export function resetSettings() {
-	Object.assign(settings, DEFAULT_SETTINGS, { loaded: false, isAdmin: false });
+	Object.assign(settings, DEFAULT_SETTINGS, {
+		loaded: false,
+		isAdmin: false,
+		admin_viewed_at: null
+	});
 	loading = null;
+}
+
+/** While viewing someone's library, screens follow their hold settings. */
+export function applyViewedSettings(s: { library_holds: boolean; loan_days: number }) {
+	settings.library_holds = s.library_holds;
+	settings.loan_days = s.loan_days;
 }
 
 const pick = (s: Settings): Settings => ({
 	library_holds: s.library_holds,
-	loan_days: s.loan_days
+	loan_days: s.loan_days,
+	allow_admin_view: s.allow_admin_view
 });

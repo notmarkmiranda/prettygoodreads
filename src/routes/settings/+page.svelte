@@ -64,6 +64,32 @@
 		{/if}
 	</section>
 
+	{#if !settings.isAdmin}
+		<section>
+			<h2>Privacy</h2>
+			<Toggle
+				id="allow-admin-view"
+				label="Let the app's admin view my library"
+				description="Read-only: they can see your books, progress and stats to help test and fix things, but can't change anything. Turn off any time."
+				descriptionPlacement="below"
+				checked={settings.allow_admin_view}
+				onValueChange={(v) =>
+					save(
+						{ allow_admin_view: v },
+						v ? 'The admin can now view your library.' : 'Admin viewing turned off.'
+					)}
+			/>
+			{#if settings.admin_viewed_at}
+				<p class="muted viewed">
+					Last viewed {new Date(settings.admin_viewed_at).toLocaleString(undefined, {
+						dateStyle: 'medium',
+						timeStyle: 'short'
+					})}
+				</p>
+			{/if}
+		</section>
+	{/if}
+
 	{#if saved}<p class="saved" role="status">{saved}</p>{/if}
 	{#if error}<Alert variant="danger">{error}</Alert>{/if}
 
@@ -121,6 +147,10 @@
 	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
 	.row > :global(*) {
 		flex-shrink: 0;
+	}
+	.viewed {
+		margin-top: 0.5rem;
+		font-size: var(--cinder-text-sm);
 	}
 	.version {
 		font-size: var(--cinder-text-xs);

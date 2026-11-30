@@ -109,7 +109,7 @@
 	<p class="muted">Nothing queued yet.</p>
 {:else if books}
 	<!-- Find a book, then move it -->
-	<div class="finder">
+	<div class="finder write-only">
 		<SearchField
 			id="find"
 			aria-label="Find a book on your shelf"
@@ -137,7 +137,7 @@
 	</div>
 
 	{#if selected}
-		<section class="mover" aria-label={`Move ${selected.title}`}>
+		<section class="mover write-only" aria-label={`Move ${selected.title}`}>
 			<p class="m-head">
 				<strong>{selected.title}</strong>
 				<span class="muted">
@@ -197,12 +197,14 @@
 
 	<div class="group-bar">
 		<h2 class="group">Your order</h2>
-		<Button
-			size="sm"
-			variant={reordering ? 'primary' : 'ghost'}
-			label={reordering ? 'Done' : 'Reorder'}
-			onclick={() => (reordering = !reordering)}
-		/>
+		<span class="write-only">
+			<Button
+				size="sm"
+				variant={reordering ? 'primary' : 'ghost'}
+				label={reordering ? 'Done' : 'Reorder'}
+				onclick={() => (reordering = !reordering)}
+			/>
+		</span>
 	</div>
 	<ul>
 		{#each queue as book, i (book.id)}

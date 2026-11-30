@@ -164,7 +164,7 @@
 			</Table.Body>
 		</Table>
 	</section>
-	<section class="export" id="backup">
+	<section class="export write-only" id="backup">
 		<h2>Backup</h2>
 		<p class="muted">
 			Download every book and log as a CSV you can open in Numbers, Excel or Google Sheets.

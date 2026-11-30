@@ -3,6 +3,7 @@
  * Function `reading-match-books`, so a locked phone doesn't stop it.
  */
 import { supabase, db } from './supabase';
+import { assertWritable, viewing } from './viewAs.svelte.ts';
 
 export interface MatchProgress {
 	/** No cover and not yet checked: still to do. */
@@ -19,6 +20,7 @@ export interface MatchProgress {
 
 /** Ask for covers to be found, then start the background job. */
 export async function requestMatching(): Promise<void> {
+	assertWritable();
 	const { error } = await db()
 		.from('settings')
 		.upsert({ match_requested_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -63,6 +65,7 @@ export async function matchProgress(): Promise<MatchProgress> {
  * restart it. This heals a chain that broke while the phone was away.
  */
 export async function resumeMatchingIfStalled(): Promise<void> {
+	if (viewing()) return;
 	try {
 		const p = await matchProgress();
 		if (p.requested && !p.running) await startJob();
@@ -73,6 +76,7 @@ export async function resumeMatchingIfStalled(): Promise<void> {
 
 /** Books checked before without a confident match: retry them in the background. */
 export async function retryUnmatched(): Promise<void> {
+	assertWritable();
 	const { error } = await db()
 		.from('books')
 		.update({ ol_checked_at: null })
