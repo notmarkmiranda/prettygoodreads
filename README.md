@@ -136,6 +136,10 @@ The Goodreads import saves ISBNs. Re-importing the same export offers to fill mi
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
 
+## App updates
+
+The service worker caches the app; a new deploy downloads in the background and takes over at once (`skipWaiting`). `src/lib/appUpdate.ts` then reloads the page into it, so nobody needs a double reload: it checks for updates when the app comes back on screen and hourly, and reloads when a new version has taken over, but only when it's safe (no text field focused, no form or dialog open), retrying every 2 s until then.
+
 ## Deploy
 
 Hosted on Vercel at https://prettygoodreads.vercel.app. Every push to the production branch deploys. `vercel.json` builds the static app into `build/` and rewrites every route to `index.html`. The project needs `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set in Vercel; both are public values.

@@ -20,11 +20,16 @@
 	import { startViewAs, stopViewAs, viewAs } from '#lib/viewAs.svelte.ts';
 	import { goto } from '$app/navigation';
 	import Button from '@lostgradient/cinder/button';
+	import { onMount } from 'svelte';
+	import { startAppUpdates } from '#lib/appUpdate.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	startAuth();
+
+	// Reload into a new deploy automatically (see src/lib/appUpdate.ts).
+	onMount(startAppUpdates);
 
 	// Per-user settings (library holds flag) load once signed in, reset on sign-out.
 	$effect(() => {
