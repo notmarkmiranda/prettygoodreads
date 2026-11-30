@@ -125,8 +125,8 @@
 						<Table.Cell>{view === 'month' ? formatMonthShort(r.period) : r.period}</Table.Cell>
 						<Table.Cell align="right">{r.booksFinished}</Table.Cell>
 						<Table.Cell align="right">{fmtNum(r.pages)}</Table.Cell>
-						<Table.Cell align="right">{r.daysLogged}</Table.Cell>
-						<Table.Cell align="right">{r.avgPagesPerDay.toFixed(1)}</Table.Cell>
+						<Table.Cell align="right">{r.days ?? ''}</Table.Cell>
+						<Table.Cell align="right">{r.avgPagesPerDay?.toFixed(1) ?? ''}</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>

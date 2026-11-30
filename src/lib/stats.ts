@@ -11,6 +11,8 @@ export interface StatsBook {
 	start_percent: number;
 	started_on: ISODate;
 	finished_on: ISODate | null;
+	/** Credited to the finish month when a finished book has no logs. */
+	total_pages?: number | null;
 }
 
 export interface StatsDay {
@@ -24,9 +26,18 @@ export interface StatsDay {
 export interface PeriodStats {
 	period: string; // "2026-11" or "2026"
 	booksFinished: number;
+	/** Logged pages, plus the full page count of finished books with no logs. */
 	pages: number;
+	/** Distinct days with a log. */
 	daysLogged: number;
-	avgPagesPerDay: number;
+	/**
+	 * Reading days: logged days plus start-to-finish spans of finished books with
+	 * no logs. Null (shown blank) when there's nothing to count, e.g. only
+	 * Goodreads books, whose start date is a stand-in for the finish date.
+	 */
+	days: number | null;
+	/** Logged pages per logged day; null without logs (credited books would mislead). */
+	avgPagesPerDay: number | null;
 }
 
 export interface BookStats {
@@ -43,29 +54,47 @@ export interface BookStats {
 }
 
 function periods(books: StatsBook[], days: StatsDay[], key: (d: ISODate) => string): PeriodStats[] {
-	const m = new Map<string, { pages: number; dates: Set<string>; finished: number }>();
+	type G = {
+		logged: number;
+		credited: number;
+		dates: Set<string>;
+		spanDays: number;
+		finished: number;
+	};
+	const m = new Map<string, G>();
 	const get = (k: string) => {
 		let g = m.get(k);
-		if (!g) m.set(k, (g = { pages: 0, dates: new Set(), finished: 0 }));
+		if (!g) m.set(k, (g = { logged: 0, credited: 0, dates: new Set(), spanDays: 0, finished: 0 }));
 		return g;
 	};
+	const hasLogs = new Set(days.map((d) => d.book_id));
 	for (const d of days) {
 		const g = get(key(d.logged_on));
-		g.pages += d.pages ?? 0;
+		g.logged += d.pages ?? 0;
 		g.dates.add(d.logged_on);
 	}
-	for (const b of books)
-		if (b.status === 'finished' && b.finished_on) get(key(b.finished_on)).finished++;
+	for (const b of books) {
+		if (b.status !== 'finished' || !b.finished_on) continue;
+		const g = get(key(b.finished_on));
+		g.finished++;
+		if (hasLogs.has(b.id)) continue;
+		// No logs (added with just a finish date): credit the whole book to the
+		// finish month, and its span only when the start date is a real one.
+		g.credited += b.total_pages ?? 0;
+		if (b.started_on < b.finished_on) g.spanDays += daysBetween(b.started_on, b.finished_on) + 1;
+	}
 
 	return [...m]
 		.map(([period, g]) => {
-			const pages = Math.round(g.pages);
+			const logged = Math.round(g.logged);
+			const days = g.dates.size + g.spanDays;
 			return {
 				period,
 				booksFinished: g.finished,
-				pages,
+				pages: Math.round(g.logged + g.credited),
 				daysLogged: g.dates.size,
-				avgPagesPerDay: g.dates.size ? pages / g.dates.size : 0
+				days: days || null,
+				avgPagesPerDay: g.dates.size ? logged / g.dates.size : null
 			};
 		})
 		.sort((a, b) => b.period.localeCompare(a.period));

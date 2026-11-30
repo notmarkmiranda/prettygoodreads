@@ -125,6 +125,57 @@ describe('stats match the old Summary tab', () => {
 		expect(monthly([imported], [])[0]).toMatchObject({ period: '2025-06', booksFinished: 1 });
 	});
 
+	it('credits finished books without logs to their finish month', () => {
+		const base = { status: 'finished' as const, start_percent: 0, finished_on: '2026-10-20' };
+		const unlogged = [
+			// Goodreads: start date is a stand-in for the finish date.
+			{ ...base, id: 'g1', title: 'GR one', started_on: '2026-10-20', total_pages: 300 },
+			{ ...base, id: 'g2', title: 'GR two', started_on: '2026-10-20', total_pages: 250 },
+			// Added by hand with a real start date.
+			{ ...base, id: 'h1', title: 'Hand', started_on: '2026-10-11', total_pages: 200 }
+		];
+		const [oct] = monthly(unlogged, []);
+		expect(oct).toEqual({
+			period: '2026-10',
+			booksFinished: 3,
+			pages: 750, // full page counts
+			daysLogged: 0,
+			days: 10, // Oct 11 → Oct 20, only the book with a real start date
+			avgPagesPerDay: null // no logged sessions, so no average
+		});
+		// Only Goodreads books (no real start dates): Days is blank, not 0.
+		expect(monthly(unlogged.slice(0, 2), [])[0]).toMatchObject({ pages: 550, days: null });
+	});
+
+	it('mixes logged and credited books without skewing the average', () => {
+		const logged = {
+			id: 'l',
+			title: 'Logged',
+			status: 'finished' as const,
+			start_percent: 0,
+			started_on: '2026-10-01',
+			finished_on: '2026-10-02',
+			total_pages: 100
+		};
+		const credited = {
+			id: 'c',
+			title: 'Credited',
+			status: 'finished' as const,
+			start_percent: 0,
+			started_on: '2026-10-15',
+			finished_on: '2026-10-15',
+			total_pages: 400
+		};
+		const ds = [
+			{ book_id: 'l', logged_on: '2026-10-01', percent: 50, delta: 50, pages: 50 },
+			{ book_id: 'l', logged_on: '2026-10-02', percent: 100, delta: 50, pages: 50 }
+		];
+		const [oct] = monthly([logged, credited], ds);
+		// The logged book's own page count is not added again.
+		expect(oct).toMatchObject({ pages: 500, daysLogged: 2, days: 2 });
+		expect(oct.avgPagesPerDay).toBe(50); // logged pages / logged days only
+	});
+
 	it('best day', () => {
 		// Project Hail Mary, Sep 7: 68% → 84% of 536 pages = 85.76.
 		expect(bestDay(days)).toEqual({ date: '2026-09-07', pages: 86 });
@@ -164,7 +215,8 @@ describe('chartMonths', () => {
 				booksFinished: 1,
 				pages: 0,
 				daysLogged: 0,
-				avgPagesPerDay: 0
+				days: null,
+				avgPagesPerDay: null
 			};
 		});
 		const bars = chartMonths(old, '2026-11-29');
