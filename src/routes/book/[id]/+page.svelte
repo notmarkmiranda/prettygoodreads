@@ -8,7 +8,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { offerUndo } from '#lib/undo.svelte.ts';
+	import { offerUndo, undo } from '#lib/undo.svelte.ts';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
@@ -18,6 +18,7 @@
 	import { upNextFromBook, upNextToBook } from '#lib/upNext.ts';
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
+		addLog,
 		getBook,
 		listLogs,
 		listProgress,
@@ -111,6 +112,23 @@
 		});
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
+
+	// Finishing is a 100% log for today: the database marks the book finished
+	// (and dated) from it, and stats count it. Undo removes the log, which reopens it.
+	const markFinished = () =>
+		run(async () => {
+			const logId = await addLog(id, localToday(), 100);
+			offerUndo(`Finished · ${book!.title}`, () => deleteLog(logId));
+		});
+
+	// Reload after an undo.
+	let seenUndo = undo.version;
+	$effect(() => {
+		if (undo.version !== seenUndo) {
+			seenUndo = undo.version;
+			load();
+		}
+	});
 
 	// Back to the top of Up next; logs go with an undo that restores them.
 	async function unstart() {
@@ -339,6 +357,7 @@
 			{/if}
 			<Button variant="secondary" label="Edit book & goal" onclick={startEditBook} />
 			{#if book.status === 'reading'}
+				<Button variant="secondary" label="Mark finished" loading={busy} onclick={markFinished} />
 				<Button
 					variant="ghost"
 					label="Mark abandoned"
