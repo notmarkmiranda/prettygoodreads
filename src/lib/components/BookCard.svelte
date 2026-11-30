@@ -238,9 +238,10 @@
 </Card>
 
 <style>
-	:global(.book-card) {
+	/* Cinder's Card wraps its children in a block-level body, so space them there. */
+	:global(.book-card .cinder-card__body) {
 		display: grid;
-		gap: 0.75rem;
+		gap: 0.875rem;
 	}
 	.top {
 		display: flex;
