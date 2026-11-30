@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SearchField from '@lostgradient/cinder/search-field';
 	import Button from '@lostgradient/cinder/button';
-	import Spinner from '@lostgradient/cinder/spinner';
+	import SearchPlaceholder from './SearchPlaceholder.svelte';
 	import Alert from '@lostgradient/cinder/alert';
 	import type { BookResult } from '#lib/openlibrary.ts';
 	import { findBooks } from '#lib/bookSearch.ts';
@@ -62,7 +62,7 @@
 	{#if error}
 		<Alert variant="warning">{error}</Alert>
 	{:else if results === null}
-		<div class="status"><Spinner size="sm" label="Searching covers" /></div>
+		<SearchPlaceholder rows={2} label="Searching covers…" />
 	{:else if results.length === 0}
 		<p class="muted status">No covers found. Try a different search.</p>
 	{:else}
