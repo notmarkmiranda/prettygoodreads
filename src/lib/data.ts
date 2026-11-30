@@ -22,6 +22,10 @@ export interface Book extends BookGoal, HoldFields {
 	/** Matched Open Library work (external_id may hold a Goodreads ID). */
 	open_library_id: string | null;
 	ol_checked_at: string | null;
+	/** Free-form labels, lowercase (see src/lib/tags.ts). */
+	tags: string[];
+	/** Who recommended the book. */
+	referred_by: string | null;
 	created_at: string;
 }
 
@@ -51,10 +55,12 @@ export type BookInput = Omit<
 	| 'isbn'
 	| 'open_library_id'
 	| 'ol_checked_at'
+	| 'tags'
+	| 'referred_by'
 	| keyof HoldFields
 > &
 	Partial<HoldFields> &
-	Partial<Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at'>> & {
+	Partial<Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at' | 'tags' | 'referred_by'>> & {
 		track_by?: Book['track_by'];
 		status?: BookStatus;
 	};
@@ -77,7 +83,9 @@ function toBook(r: Record<string, unknown>): Book {
 		isbn: (r.isbn as string) ?? null,
 		open_library_id: (r.open_library_id as string) ?? null,
 		ol_checked_at: (r.ol_checked_at as string) ?? null,
-		library_title_id: (r.library_title_id as string) ?? null
+		library_title_id: (r.library_title_id as string) ?? null,
+		tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+		referred_by: (r.referred_by as string) ?? null
 	};
 }
 
@@ -95,6 +103,12 @@ function toProgress(r: Record<string, unknown>): ProgressRow {
 function check<T>(res: { data: T | null; error: { message: string } | null }): T {
 	if (res.error) throw new Error(res.error.message);
 	return res.data as T;
+}
+
+/** Every tag you've used, for suggestions in the book forms. */
+export async function listTags(): Promise<string[]> {
+	const rows = check(await readFrom('books').not('tags', 'eq', '{}'));
+	return [...new Set((rows as { tags: string[] }[]).flatMap((r) => r.tags ?? []))].sort();
 }
 
 /** Every book, paged past PostgREST's 1,000-row cap (Goodreads imports get big). */

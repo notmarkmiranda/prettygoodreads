@@ -20,6 +20,8 @@ export interface ExportBook {
 	external_id: string | null;
 	cover_url: string | null;
 	track_by?: string;
+	tags?: string[];
+	referred_by?: string | null;
 }
 
 export interface ExportLog {
@@ -43,6 +45,8 @@ const COLUMNS = [
 	'external_id',
 	'cover_url',
 	'track_by',
+	'tags',
+	'referred_by',
 	'logged_on',
 	'percent'
 ] as const;
@@ -80,7 +84,10 @@ export function toCsv(books: ExportBook[], logs: ExportLog[]): string {
 			b.due_date,
 			b.external_id,
 			b.cover_url,
-			b.track_by ?? 'percent'
+			b.track_by ?? 'percent',
+			// Semicolon-separated so the cell stays one column.
+			(b.tags ?? []).join('; '),
+			b.referred_by ?? null
 		];
 		const bookLogs = (byBook.get(b.id) ?? []).sort((x, y) =>
 			x.logged_on.localeCompare(y.logged_on)

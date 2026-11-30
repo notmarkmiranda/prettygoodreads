@@ -58,6 +58,10 @@ Stats sum the view's exact `pages` column and round once at the end. Summing the
 
 `/library` (Library in the home header, or All books → under Recently finished) lists every book with a status filter (All, Reading, Up next, Finished, Didn't finish, with counts) and forgiving search by title or author. All puts reading first, then Up next in priority order, then everything else by most recent activity. It shows 100 at a time. The filter is kept in the URL, so a book's Back link returns to the same list; Back on a book page goes wherever you came from. Logic and tests: `src/lib/library.ts`.
 
+## Tags and recommended by
+
+Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `referred_by` (who recommended it, free text). Both are edited in the add, edit, Up next and start-reading forms (`src/lib/components/BookExtras.svelte`); tags you've used before are offered as one-tap suggestions. The book page shows them, and each tag opens the Library filtered to it. The Library has a tag filter row that combines with the status filter (both kept in the URL), and search also matches tags and recommenders. The CSV export includes both (tags separated by `; `). Logic and tests: `src/lib/tags.ts`, `src/lib/library.ts`.
+
 ## Up next and library holds
 
 **Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.

@@ -12,6 +12,8 @@
 		goal_pace: number | null;
 		due_date: string | null;
 		track_by: 'percent' | 'pages';
+		tags: string[];
+		referred_by: string;
 	}
 </script>
 
@@ -22,6 +24,7 @@
 	import DatePicker from '@lostgradient/cinder/date-picker';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
+	import BookExtras from './BookExtras.svelte';
 	import { addDays, daysBetween, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate } from '#lib/format.ts';
 
@@ -94,6 +97,7 @@
 <form class="book-form" onsubmit={submit}>
 	<Input id="title" label="Title" bind:value={value.title} required size="lg" />
 	<Input id="author" label="Author" bind:value={value.author} optional />
+	<BookExtras idPrefix="bk" bind:tags={value.tags} bind:referred_by={value.referred_by} />
 
 	<SegmentedControl
 		id="track-by"

@@ -14,6 +14,7 @@
 		statusLine,
 		type LibraryFilter
 	} from '#lib/library.ts';
+	import { tagCounts } from '#lib/tags.ts';
 
 	// Every book you've added, by status. The filter lives in the URL so Back
 	// from a book returns to the same list.
@@ -22,24 +23,49 @@
 	let books = $state<Book[] | null>(null);
 	let error = $state('');
 	let filter = $state<LibraryFilter>(parseFilter(page.url.searchParams.get('status')));
+	let tag = $state<string | null>(page.url.searchParams.get('tag'));
 	let query = $state('');
 	let limit = $state(PAGE);
+	let allTags = $state(false);
 
 	listBooks()
 		.then((b) => (books = b))
 		.catch((e) => (error = (e as Error).message));
 
-	function choose(f: LibraryFilter) {
-		filter = f;
-		limit = PAGE;
+	// Status and tag live in the URL, so Back from a book returns to the same list.
+	function syncUrl() {
 		const url = new URL(page.url.href);
-		if (f === 'all') url.searchParams.delete('status');
-		else url.searchParams.set('status', f);
+		if (filter === 'all') url.searchParams.delete('status');
+		else url.searchParams.set('status', filter);
+		if (tag) url.searchParams.set('tag', tag);
+		else url.searchParams.delete('tag');
 		goto(url, { replace: true, reset: false });
 	}
 
-	const counts = $derived(books ? filterCounts(books) : null);
-	const shown = $derived(books ? libraryList(books, filter, query) : []);
+	function choose(f: LibraryFilter) {
+		filter = f;
+		limit = PAGE;
+		syncUrl();
+	}
+
+	function chooseTag(t: string | null) {
+		tag = tag === t ? null : t;
+		limit = PAGE;
+		syncUrl();
+	}
+
+	// Status counts follow the chosen tag, so the chips match what's listed.
+	const tagged = $derived(books && tag ? books.filter((b) => b.tags.includes(tag!)) : books);
+	const counts = $derived(tagged ? filterCounts(tagged) : null);
+	const tags = $derived(books ? tagCounts(books) : []);
+	const TAGS_SHOWN = 12;
+	const visibleTags = $derived(
+		allTags || tags.length <= TAGS_SHOWN
+			? tags
+			: // Keep the chosen tag visible even if it's not in the top few.
+				[...tags.slice(0, TAGS_SHOWN), ...tags.filter((t, i) => i >= TAGS_SHOWN && t.tag === tag)]
+	);
+	const shown = $derived(books ? libraryList(books, filter, query, tag) : []);
 </script>
 
 <a class="back" href="/">← Reading</a>
@@ -53,7 +79,7 @@
 	<SearchField
 		id="library-search"
 		aria-label="Search your books"
-		placeholder="Search title or author"
+		placeholder="Search title, author, tag or recommender"
 		value={query}
 		onValueChange={(v: string) => {
 			query = v;
@@ -74,9 +100,33 @@
 		{/each}
 	</div>
 
+	{#if tags.length}
+		<div class="filters tags" role="group" aria-label="Tag">
+			{#each visibleTags as t (t.tag)}
+				<button
+					type="button"
+					class="chip tag"
+					aria-pressed={tag === t.tag}
+					onclick={() => chooseTag(t.tag)}
+				>
+					#{t.tag} <span class="count">{t.count}</span>
+				</button>
+			{/each}
+			{#if tags.length > TAGS_SHOWN}
+				<button type="button" class="chip more" onclick={() => (allTags = !allTags)}>
+					{allTags ? 'Fewer tags' : `All ${tags.length} tags`}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
 	{#if shown.length === 0}
 		<p class="muted empty">
-			{query.trim() ? 'No books match that search.' : 'No books here yet.'}
+			{query.trim()
+				? 'No books match that search.'
+				: tag
+					? `No books tagged #${tag} here.`
+					: 'No books here yet.'}
 		</p>
 	{:else}
 		<ul class="list">
@@ -143,6 +193,16 @@
 		background: var(--cinder-accent-background);
 		border-color: var(--cinder-accent-border, var(--cinder-border-muted));
 		font-weight: 600;
+	}
+	.tags {
+		margin-top: 0;
+	}
+	.chip.tag {
+		border-style: dashed;
+	}
+	.chip.more {
+		color: var(--cinder-accent-text);
+		border-color: transparent;
 	}
 	.count {
 		color: var(--cinder-text-muted);

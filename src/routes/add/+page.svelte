@@ -9,6 +9,7 @@
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import { page } from '$app/state';
 	import { blankUpNext, upNextToBook } from '#lib/upNext.ts';
+	import { extrasToRow } from '#lib/tags.ts';
 	import type { BookResult } from '#lib/openlibrary.ts';
 	import { findBooks } from '#lib/bookSearch.ts';
 	import { createBook, listBooks, placeUpNext } from '#lib/data.ts';
@@ -31,7 +32,9 @@
 			goal_date: addDays(today, 20),
 			goal_pace: null,
 			due_date: null,
-			track_by: 'percent'
+			track_by: 'percent',
+			tags: [],
+			referred_by: ''
 		};
 	}
 
@@ -68,6 +71,8 @@
 		to.title = from.title;
 		to.author = from.author;
 		to.total_pages = from.total_pages;
+		to.tags = from.tags;
+		to.referred_by = from.referred_by;
 		lastDest = dest;
 	});
 	let busy = $state(false);
@@ -153,7 +158,12 @@
 		busy = true;
 		saveError = '';
 		try {
-			await createBook({ ...v, author: v.author.trim() || null, isbn: pickedIsbn });
+			await createBook({
+				...v,
+				author: v.author.trim() || null,
+				...extrasToRow(v),
+				isbn: pickedIsbn
+			});
 			await goto('/');
 		} catch (e) {
 			saveError = (e as Error).message;

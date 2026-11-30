@@ -3,6 +3,7 @@ import type { Book, BookInput } from './data.ts';
 import type { UpNextFormValue } from './components/UpNextForm.svelte';
 import { daysBetween, localToday } from './progress.ts';
 import { expectedFromWeeks } from './holds.ts';
+import { extrasToRow } from './tags.ts';
 
 export function blankUpNext(): UpNextFormValue {
 	return {
@@ -15,7 +16,9 @@ export function blankUpNext(): UpNextFormValue {
 		wait_weeks: null,
 		hold_position: null,
 		position: 'bottom',
-		position_number: null
+		position_number: null,
+		tags: [],
+		referred_by: ''
 	};
 }
 
@@ -33,7 +36,9 @@ export function upNextFromBook(b: Book): UpNextFormValue {
 			: null,
 		hold_position: b.hold_position,
 		position: 'bottom',
-		position_number: null
+		position_number: null,
+		tags: b.tags,
+		referred_by: b.referred_by ?? ''
 	};
 }
 
@@ -64,6 +69,7 @@ export function upNextToBook(
 		hold_status: v.hold === 'none' ? null : v.hold,
 		hold_placed_on: v.hold === 'none' ? null : (existing?.hold_placed_on ?? today),
 		hold_expected_on: expected,
-		hold_position: waiting ? v.hold_position : null
+		hold_position: waiting ? v.hold_position : null,
+		...extrasToRow(v)
 	};
 }

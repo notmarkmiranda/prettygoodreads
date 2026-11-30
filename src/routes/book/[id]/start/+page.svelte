@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { extrasToRow } from '#lib/tags.ts';
 	import Alert from '@lostgradient/cinder/alert';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { goto } from '$app/navigation';
@@ -34,7 +35,9 @@
 				goal_date: d.goal_date,
 				goal_pace: d.goal_pace,
 				due_date: d.due_date,
-				track_by: b.track_by
+				track_by: b.track_by,
+				tags: b.tags,
+				referred_by: b.referred_by ?? ''
 			};
 		})
 		.catch((e) => (error = (e as Error).message));
@@ -53,6 +56,7 @@
 			await updateBook(id, {
 				...v,
 				author: v.author.trim() || null,
+				...extrasToRow(v),
 				status: 'reading',
 				hold_status: d.hold_status,
 				hold_placed_on: d.hold_placed_on,

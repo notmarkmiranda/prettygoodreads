@@ -12,6 +12,8 @@
 		/** Where a new book goes in your order (adding only). */
 		position: 'top' | 'bottom' | 'number';
 		position_number: number | null;
+		tags: string[];
+		referred_by: string;
 	}
 </script>
 
@@ -21,6 +23,7 @@
 	import NumberInput from '@lostgradient/cinder/number-input';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
+	import BookExtras from './BookExtras.svelte';
 	import { expectedFromWeeks } from '#lib/holds.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate } from '#lib/format.ts';
@@ -65,6 +68,7 @@
 <form class="up-next-form" onsubmit={submit}>
 	<Input id="un-title" label="Title" bind:value={value.title} required size="lg" />
 	<Input id="un-author" label="Author" bind:value={value.author} optional />
+	<BookExtras idPrefix="un" bind:tags={value.tags} bind:referred_by={value.referred_by} />
 	<NumberInput
 		commitWhileTyping
 		id="un-pages"

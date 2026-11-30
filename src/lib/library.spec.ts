@@ -12,7 +12,8 @@ type B = Pick<
 	| 'finished_on'
 	| 'created_at'
 	| 'up_next_rank'
->;
+> &
+	Partial<Pick<Book, 'tags' | 'referred_by'>>;
 const book = (id: string, status: Book['status'], extra: Partial<B> = {}): B => ({
 	id,
 	title: id,
@@ -54,6 +55,23 @@ describe('libraryList', () => {
 		expect(ids(libraryList(books, 'all', 'stulberg'))).toEqual(['Soul of Discipline']);
 		expect(ids(libraryList(books, 'all', 'disciplin'))).toEqual(['Soul of Discipline']);
 		expect(libraryList(books, 'finished', 'stulberg')).toEqual([]);
+	});
+});
+
+describe('tags and recommended by', () => {
+	const tagged: B[] = [
+		book('Dune', 'finished', { tags: ['sci-fi', 'classic'], finished_on: '2026-05-01' }),
+		book('Piranesi', 'reading', { tags: ['fantasy'], referred_by: 'Tyler' }),
+		book('Foundation', 'up_next', { tags: ['sci-fi'], up_next_rank: 1 })
+	];
+	it('filters by tag, combined with the status filter', () => {
+		expect(ids(libraryList(tagged, 'all', '', 'sci-fi'))).toEqual(['Foundation', 'Dune']);
+		expect(ids(libraryList(tagged, 'finished', '', 'sci-fi'))).toEqual(['Dune']);
+		expect(libraryList(tagged, 'reading', '', 'sci-fi')).toEqual([]);
+	});
+	it('search also matches tags and who recommended it', () => {
+		expect(ids(libraryList(tagged, 'all', 'classic'))).toEqual(['Dune']);
+		expect(ids(libraryList(tagged, 'all', 'tyler'))).toEqual(['Piranesi']);
 	});
 });
 

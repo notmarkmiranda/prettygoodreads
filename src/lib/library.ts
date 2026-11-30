@@ -27,7 +27,8 @@ type LibraryBook = Pick<
 	| 'finished_on'
 	| 'created_at'
 	| 'up_next_rank'
->;
+> &
+	Partial<Pick<Book, 'tags' | 'referred_by'>>;
 
 /** The date that best says when you last did something with the book. */
 const activity = (b: LibraryBook) => b.finished_on ?? b.started_on ?? b.created_at.slice(0, 10);
@@ -53,17 +54,29 @@ function sortFor<T extends LibraryBook>(books: T[], filter: LibraryFilter): T[] 
 	});
 }
 
-/** Books for a filter and search, best search match first when searching. */
+/**
+ * Books for a status filter, an optional tag and a search (title, author, tags,
+ * recommended by), best search match first when searching.
+ */
 export function libraryList<T extends LibraryBook>(
 	books: T[],
 	filter: LibraryFilter,
-	query: string
+	query: string,
+	tag: string | null = null
 ): T[] {
 	const shown = sortFor(
-		filter === 'all' ? books : books.filter((b) => b.status === filter),
+		books.filter(
+			(b) => (filter === 'all' || b.status === filter) && (!tag || (b.tags ?? []).includes(tag))
+		),
 		filter
 	);
-	return query.trim() ? fuzzyFilter(shown, query, (b) => `${b.title} ${b.author ?? ''}`) : shown;
+	return query.trim()
+		? fuzzyFilter(
+				shown,
+				query,
+				(b) => `${b.title} ${b.author ?? ''} ${(b.tags ?? []).join(' ')} ${b.referred_by ?? ''}`
+			)
+		: shown;
 }
 
 export function filterCounts(books: LibraryBook[]): Record<LibraryFilter, number> {

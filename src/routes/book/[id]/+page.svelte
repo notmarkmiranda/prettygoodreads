@@ -12,10 +12,12 @@
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
+	import BookMeta from '#lib/components/BookMeta.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
 	import { holdLabel } from '#lib/holds.ts';
 	import { settings } from '#lib/settings.svelte.ts';
 	import { upNextFromBook, upNextToBook } from '#lib/upNext.ts';
+	import { extrasToRow } from '#lib/tags.ts';
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
 		addLog,
@@ -92,13 +94,15 @@
 			goal_date: book.goal_date,
 			goal_pace: book.goal_pace,
 			due_date: book.due_date,
-			track_by: book.track_by
+			track_by: book.track_by,
+			tags: book.tags,
+			referred_by: book.referred_by ?? ''
 		};
 	}
 
 	const saveBook = (v: BookFormValue) =>
 		run(async () => {
-			await updateBook(id, { ...v, author: v.author.trim() || null });
+			await updateBook(id, { ...v, author: v.author.trim() || null, ...extrasToRow(v) });
 			editingBook = null;
 		});
 
@@ -204,6 +208,7 @@
 					</Badge>
 				</div>
 			</header>
+			<BookMeta {book} />
 
 			{#if !book.cover_url || !book.author}
 				{#if findingCover}
@@ -290,6 +295,7 @@
 				</Badge>
 			</div>
 		</header>
+		<BookMeta {book} />
 
 		{#if !book.cover_url || !book.author}
 			{#if findingCover}
