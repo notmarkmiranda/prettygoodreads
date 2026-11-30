@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SearchField from '@lostgradient/cinder/search-field';
 	import Button from '@lostgradient/cinder/button';
-	import Spinner from '@lostgradient/cinder/spinner';
+	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
 	import Alert from '@lostgradient/cinder/alert';
 	import { goto } from '$app/navigation';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
@@ -208,31 +208,33 @@
 	/>
 
 	{#if searching}
-		<div class="status"><Spinner size="sm" label="Searching" /></div>
+		<SearchPlaceholder />
 	{:else if searchError}
 		<Alert variant="warning">{searchError}</Alert>
 	{:else if query.trim().length >= 2 && results.length === 0}
 		<p class="muted status">No matches. Try another spelling, or enter it manually.</p>
 	{/if}
 
-	<ul class="results">
-		{#each results as r (r.externalId)}
-			<li>
-				<button type="button" onclick={() => pick(r)}>
-					{#if r.coverUrl}
-						<img class="cover" src={r.coverUrl} alt="" loading="lazy" />
-					{:else}
-						<span class="cover" aria-hidden="true"></span>
-					{/if}
-					<span class="info">
-						<strong>{r.title}</strong>
-						<span class="muted">{r.author ?? 'Unknown author'}</span>
-						<span class="muted">{r.pages ? `${r.pages} pages` : 'Page count unknown'}</span>
-					</span>
-				</button>
-			</li>
-		{/each}
-	</ul>
+	{#if !searching}
+		<ul class="results">
+			{#each results as r (r.externalId)}
+				<li>
+					<button type="button" onclick={() => pick(r)}>
+						{#if r.coverUrl}
+							<img class="cover" src={r.coverUrl} alt="" loading="lazy" />
+						{:else}
+							<span class="cover" aria-hidden="true"></span>
+						{/if}
+						<span class="info">
+							<strong>{r.title}</strong>
+							<span class="muted">{r.author ?? 'Unknown author'}</span>
+							<span class="muted">{r.pages ? `${r.pages} pages` : 'Page count unknown'}</span>
+						</span>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 
 	<Button variant="secondary" size="lg" fullWidth label="Enter manually" onclick={() => open()} />
 {/if}
