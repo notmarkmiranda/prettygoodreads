@@ -132,8 +132,9 @@ export function perBook(books: StatsBook[], days: StatsDay[], today: ISODate): B
 				status: b.status,
 				startedOn: b.started_on,
 				finishedOn: b.finished_on,
-				// Without logs (an imported book) the start date is a guess, so don't claim a duration.
-				daysTaken: b.finished_on && ds.length ? span : null,
+				// Reading: days from start to today. Finished: start to finish, but not for
+				// a book without logs (imported), whose start date is a guess.
+				daysTaken: b.status === 'reading' ? span : b.finished_on && ds.length ? span : null,
 				daysLogged: new Set(ds.map((d) => d.logged_on)).size,
 				pages: Math.round(ds.reduce((s, d) => s + (d.pages ?? 0), 0)),
 				avgPercentPerDay: ds.length ? (current - b.start_percent) / ds.length : null

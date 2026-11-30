@@ -110,6 +110,19 @@ describe('stats match the old Summary tab', () => {
 		expect(b['Spin Selling'].avgPercentPerDay).toBeCloseTo(100 / 13);
 	});
 
+	it('counts days so far for books you are reading', () => {
+		const reading = {
+			id: 'r',
+			title: 'Reading',
+			status: 'reading' as const,
+			start_percent: 0,
+			started_on: '2026-11-25',
+			finished_on: null
+		};
+		// Nov 25 → Nov 29, counting both days, like a finished book's span.
+		expect(perBook([reading], [], '2026-11-29')[0].daysTaken).toBe(5);
+	});
+
 	it('leaves duration and pace blank for books with no logs (imported)', () => {
 		const imported = {
 			id: 'gr',
