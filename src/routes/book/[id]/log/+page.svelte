@@ -6,15 +6,17 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { getBook, listLogs, addLog, type Book, type Log } from '#lib/data.ts';
-	import { localToday } from '#lib/progress.ts';
+	import { getBook, listLogs, addLog, deleteLog, type Book, type Log } from '#lib/data.ts';
+	import { localToday, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
+	import { offerUndo } from '#lib/undo.svelte.ts';
 
 	const id = page.params.id as string;
 
 	let book = $state<Book | null>(null);
 	let logs = $state<Log[]>([]);
-	let percent = $state<number | null>(null);
+	// What you type: a percent, or a page number for pages-tracked books.
+	let entry = $state<number | null>(null);
 	let date = $state<string | undefined>(localToday());
 	let busy = $state(false);
 	let error = $state('');
@@ -35,19 +37,26 @@
 		);
 	});
 
-	const invalid = $derived(percent === null || percent < 0 || percent > 100);
+	const byPages = $derived(book?.track_by === 'pages' && !!book?.total_pages);
+	const total = $derived(book?.total_pages ?? 0);
+	const percent = $derived(entry === null ? null : byPages ? pageToPercent(entry, total) : entry);
+	const invalid = $derived(entry === null || entry < 0 || (byPages ? entry > total : entry > 100));
 	const lower = $derived(percent !== null && !invalid && percent < previous);
+	const show = (p: number) => (byPages ? `page ${percentToPage(p, total)}` : pct(p));
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		if (invalid || !date) {
-			error = 'Enter a percent from 0 to 100.';
+			error = byPages ? `Enter a page from 0 to ${total}.` : 'Enter a percent from 0 to 100.';
 			return;
 		}
 		busy = true;
 		error = '';
 		try {
-			await addLog(id, date, percent!);
+			const logId = await addLog(id, date, percent!);
+			const when = date === localToday() ? '' : ` on ${formatDate(date)}`;
+			const what = byPages ? `page ${entry} (${pct(percent)})` : pct(percent, 1);
+			offerUndo(`Logged ${what}${when} · ${book?.title ?? ''}`, () => deleteLog(logId));
 			await goto('/');
 		} catch (err) {
 			error = (err as Error).message;
@@ -63,31 +72,52 @@
 {:else if book}
 	<h1 class="page-title">{book.title}</h1>
 	<p class="muted">
-		Last logged: {pct(previous)}{logs[0] ? ` on ${formatDate(logs[0].logged_on)}` : ''}
+		Last logged: {show(previous)}{logs[0] ? ` on ${formatDate(logs[0].logged_on)}` : ''}
 	</p>
 
 	<form onsubmit={save}>
 		<div class="big">
-			<NumberInput
-				id="percent"
-				label="Where are you now?"
-				adornment="%"
-				size="lg"
-				commitWhileTyping
-				min={0}
-				max={100}
-				value={percent}
-				onValueChange={(v) => (percent = v)}
-				inputmode="decimal"
-				autofocus
-			/>
+			{#if byPages}
+				<NumberInput
+					id="percent"
+					label="What page are you on?"
+					adornment={`of ${total}`}
+					size="lg"
+					commitWhileTyping
+					min={0}
+					value={entry}
+					onValueChange={(v) => (entry = v)}
+					inputmode="numeric"
+					autofocus
+				/>
+			{:else}
+				<NumberInput
+					id="percent"
+					label="Where are you now?"
+					adornment="%"
+					size="lg"
+					commitWhileTyping
+					min={0}
+					value={entry}
+					onValueChange={(v) => (entry = v)}
+					inputmode="decimal"
+					autofocus
+				/>
+			{/if}
 		</div>
+		{#if byPages && entry !== null && !invalid}
+			<p class="muted conversion">Page {entry} of {total} = <strong>{pct(percent, 1)}</strong></p>
+		{:else if byPages && entry !== null && entry > total}
+			<Alert variant="warning">The book has {total} pages.</Alert>
+		{:else if !byPages && entry !== null && entry > 100}
+			<Alert variant="warning">Percent can't be more than 100.</Alert>
+		{/if}
 
 		<DatePicker id="date" label="Date" bind:value={date} max={localToday()} />
 
 		{#if lower}
 			<Alert variant="warning">
-				That's lower than your last log ({pct(previous)}). You can still save it.
+				That's lower than your last log ({show(previous)}). You can still save it.
 			</Alert>
 		{/if}
 		{#if percent === 100}
@@ -109,6 +139,10 @@
 {#if error}<Alert variant="danger">{error}</Alert>{/if}
 
 <style>
+	.conversion {
+		margin: 0;
+		text-align: center;
+	}
 	.back {
 		display: inline-block;
 		padding: 0.5rem 0;

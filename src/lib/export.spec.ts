@@ -63,3 +63,14 @@ describe('toCsv', () => {
 		expect(rows[1]).toMatch(/^Not started,.*,,$/);
 	});
 });
+
+describe('toCsv tags and recommended by', () => {
+	it('adds tags (semicolon-separated) and recommended by as columns', () => {
+		const csv = toCsv([book({ tags: ['sci-fi', 'book club'], referred_by: 'Tyler' })], []);
+		const [header, row] = csv.trim().split('\r\n');
+		const cols = header.split(',');
+		const cells = row.split(',');
+		expect(cells[cols.indexOf('tags')]).toBe('sci-fi; book club');
+		expect(cells[cols.indexOf('referred_by')]).toBe('Tyler');
+	});
+});

@@ -11,6 +11,9 @@
 		goal_date: string | null;
 		goal_pace: number | null;
 		due_date: string | null;
+		track_by: 'percent' | 'pages';
+		tags: string[];
+		referred_by: string;
 	}
 </script>
 
@@ -21,7 +24,8 @@
 	import DatePicker from '@lostgradient/cinder/date-picker';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
-	import { addDays, daysBetween } from '#lib/progress.ts';
+	import BookExtras from './BookExtras.svelte';
+	import { addDays, daysBetween, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate } from '#lib/format.ts';
 
 	interface Props {
@@ -79,6 +83,8 @@
 			return (error = 'The goal date must be after the start date.');
 		if (value.goal_type === 'pace' && !(value.goal_pace && value.goal_pace > 0))
 			return (error = 'Set a pace above 0.');
+		if (value.track_by === 'pages' && !(value.total_pages && value.total_pages > 0))
+			return (error = 'Tracking by pages needs the total page count.');
 		onsubmit({
 			...value,
 			title: value.title.trim(),
@@ -91,27 +97,56 @@
 <form class="book-form" onsubmit={submit}>
 	<Input id="title" label="Title" bind:value={value.title} required size="lg" />
 	<Input id="author" label="Author" bind:value={value.author} optional />
+	<BookExtras idPrefix="bk" bind:tags={value.tags} bind:referred_by={value.referred_by} />
+
+	<SegmentedControl
+		id="track-by"
+		label="Log progress as"
+		description={value.track_by === 'pages'
+			? 'You enter a page number; it’s saved as a percent of the total pages.'
+			: 'For e-books and audiobooks, where the device shows a percent.'}
+		selectionMode="single"
+		bind:value={value.track_by}
+		fullWidth
+	>
+		<Segment value="percent">Percent</Segment>
+		<Segment value="pages">Page number</Segment>
+	</SegmentedControl>
 
 	<div class="row">
 		<NumberInput
 			commitWhileTyping
 			id="pages"
 			label="Total pages"
-			description="Kindle and print counts differ"
+			description={value.track_by === 'pages'
+				? 'Required for page tracking'
+				: 'Kindle and print counts differ'}
 			value={value.total_pages}
 			min={1}
 			onValueChange={(v) => (value.total_pages = v)}
 		/>
-		<NumberInput
-			commitWhileTyping
-			id="start"
-			label="Starting at"
-			adornment="%"
-			value={value.start_percent}
-			min={0}
-			max={100}
-			onValueChange={(v) => (value.start_percent = v ?? 0)}
-		/>
+		{#if value.track_by === 'pages' && value.total_pages}
+			<NumberInput
+				commitWhileTyping
+				id="start"
+				label="Starting page"
+				value={percentToPage(value.start_percent, value.total_pages)}
+				min={0}
+				max={value.total_pages}
+				onValueChange={(v) => (value.start_percent = pageToPercent(v ?? 0, value.total_pages ?? 0))}
+			/>
+		{:else}
+			<NumberInput
+				commitWhileTyping
+				id="start"
+				label="Starting at"
+				adornment="%"
+				value={value.start_percent}
+				min={0}
+				max={100}
+				onValueChange={(v) => (value.start_percent = v ?? 0)}
+			/>
+		{/if}
 	</div>
 
 	<DatePicker id="started" label="Started" bind:value={value.started_on} />

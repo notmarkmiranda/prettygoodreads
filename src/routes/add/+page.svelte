@@ -5,8 +5,16 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import { goto } from '$app/navigation';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
-	import { searchBooks, type BookResult } from '#lib/openlibrary.ts';
-	import { createBook } from '#lib/data.ts';
+	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
+	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
+	import { page } from '$app/state';
+	import { blankUpNext, upNextToBook } from '#lib/upNext.ts';
+	import { extrasToRow } from '#lib/tags.ts';
+	import type { BookResult } from '#lib/openlibrary.ts';
+	import { findBooks } from '#lib/bookSearch.ts';
+	import { createBook, listBooks, placeUpNext } from '#lib/data.ts';
+	import { arrangeUpNext, rankForPosition } from '#lib/holds.ts';
+	import { settings, loadSettings } from '#lib/settings.svelte.ts';
 	import { addDays, localToday } from '#lib/progress.ts';
 
 	const today = localToday();
@@ -23,7 +31,10 @@
 			goal_type: 'date',
 			goal_date: addDays(today, 20),
 			goal_pace: null,
-			due_date: null
+			due_date: null,
+			track_by: 'percent',
+			tags: [],
+			referred_by: ''
 		};
 	}
 
@@ -32,6 +43,38 @@
 	let searching = $state(false);
 	let searchError = $state('');
 	let form = $state<BookFormValue | null>(null);
+	let upForm = $state<UpNextFormValue | null>(null);
+	// Numbered queue length, for the Top / Bottom / # choice.
+	let queueSize = $state<number | null>(null);
+	// Settings decide whether ready holds count, so wait for them first.
+	Promise.all([listBooks(), loadSettings()])
+		.then(([all]) => {
+			queueSize = arrangeUpNext(
+				all.filter((b) => b.status === 'up_next'),
+				settings.library_holds
+			).queue.length;
+		})
+		.catch(() => (queueSize = null));
+	// Where the new book goes: straight to reading, or onto the Up next shelf.
+	// /add?to=up-next (from the home shelf) preselects Up next.
+	let dest = $state<'reading' | 'up_next'>(
+		page.url.searchParams.get('to') === 'up-next' ? 'up_next' : 'reading'
+	);
+
+	// Keep the shared fields in step when switching between the two forms.
+	// svelte-ignore state_referenced_locally
+	let lastDest = dest;
+	$effect(() => {
+		if (dest === lastDest || !form || !upForm) return;
+		const from = lastDest === 'reading' ? form : upForm;
+		const to = dest === 'reading' ? form : upForm;
+		to.title = from.title;
+		to.author = from.author;
+		to.total_pages = from.total_pages;
+		to.tags = from.tags;
+		to.referred_by = from.referred_by;
+		lastDest = dest;
+	});
 	let busy = $state(false);
 	let saveError = $state('');
 
@@ -51,7 +94,7 @@
 		timer = setTimeout(async () => {
 			inflight = new AbortController();
 			try {
-				results = await searchBooks(v, inflight.signal);
+				results = await findBooks(v, inflight.signal);
 				searchError = '';
 			} catch (e) {
 				if ((e as Error).name !== 'AbortError') searchError = (e as Error).message;
@@ -61,22 +104,66 @@
 		}, 300);
 	}
 
+	// The picked edition's ISBN, saved with the book (helps later matching).
+	let pickedIsbn: string | null = null;
+
+	function open(fields: Partial<BookFormValue> = {}) {
+		pickedIsbn = null;
+		form = { ...blank(), ...fields };
+		upForm = { ...blankUpNext(), ...fields };
+	}
+
 	function pick(r: BookResult) {
-		form = {
-			...blank(),
+		open({
 			title: r.title,
 			author: r.author ?? '',
 			cover_url: r.coverUrl,
 			external_id: r.externalId,
 			total_pages: r.pages
-		};
+		});
+		pickedIsbn = r.isbn ?? null;
+	}
+
+	async function saveUpNext(v: UpNextFormValue) {
+		busy = true;
+		saveError = '';
+		try {
+			// started_on is a placeholder until Start reading sets it.
+			const created = await createBook({
+				...upNextToBook(v),
+				isbn: pickedIsbn,
+				start_percent: 0,
+				started_on: today,
+				goal_type: null,
+				goal_date: null,
+				goal_pace: null,
+				due_date: null
+			} as Parameters<typeof createBook>[0]);
+			// New books land at the bottom; move it if Top or a number was chosen.
+			const k = v.position === 'top' ? 1 : v.position === 'number' ? v.position_number : null;
+			if (k) {
+				const all = (await listBooks()).filter((b) => b.status === 'up_next');
+				const { queue } = arrangeUpNext(all, settings.library_holds);
+				const rank = rankForPosition(queue, created.id, k);
+				if (rank !== null) await placeUpNext(created.id, rank);
+			}
+			await goto('/up-next');
+		} catch (e) {
+			saveError = (e as Error).message;
+			busy = false;
+		}
 	}
 
 	async function save(v: BookFormValue) {
 		busy = true;
 		saveError = '';
 		try {
-			await createBook({ ...v, author: v.author.trim() || null });
+			await createBook({
+				...v,
+				author: v.author.trim() || null,
+				...extrasToRow(v),
+				isbn: pickedIsbn
+			});
 			await goto('/');
 		} catch (e) {
 			saveError = (e as Error).message;
@@ -87,18 +174,34 @@
 
 <h1 class="page-title">Add a book</h1>
 
-{#if form}
+{#if form && upForm}
 	<div class="picked">
 		{#if form.cover_url}<img class="cover" src={form.cover_url} alt="" />{/if}
 		<Button variant="ghost" size="sm" label="← Back to search" onclick={() => (form = null)} />
 	</div>
-	<BookForm bind:value={form} submitLabel="Add book" {busy} onsubmit={save} />
+	<div class="dest">
+		<SegmentedControl id="dest" label="Add to" selectionMode="single" bind:value={dest} fullWidth>
+			<Segment value="reading">Start reading</Segment>
+			<Segment value="up_next">Up next</Segment>
+		</SegmentedControl>
+	</div>
+	{#if dest === 'reading'}
+		<BookForm bind:value={form} submitLabel="Start reading" {busy} onsubmit={save} />
+	{:else}
+		<UpNextForm
+			bind:value={upForm}
+			submitLabel="Add to Up next"
+			{busy}
+			{queueSize}
+			onsubmit={saveUpNext}
+		/>
+	{/if}
 	{#if saveError}<Alert variant="danger">{saveError}</Alert>{/if}
 {:else}
 	<SearchField
 		id="search"
 		aria-label="Search books"
-		placeholder="Search by title or author"
+		placeholder="Title, author or ISBN"
 		value={query}
 		onValueChange={onQuery}
 		size="lg"
@@ -131,13 +234,7 @@
 		{/each}
 	</ul>
 
-	<Button
-		variant="secondary"
-		size="lg"
-		fullWidth
-		label="Enter manually"
-		onclick={() => (form = blank())}
-	/>
+	<Button variant="secondary" size="lg" fullWidth label="Enter manually" onclick={() => open()} />
 {/if}
 
 <style>
@@ -173,6 +270,9 @@
 		display: grid;
 		gap: 0.125rem;
 		min-width: 0;
+	}
+	.dest {
+		margin-bottom: 1rem;
 	}
 	.picked {
 		display: flex;

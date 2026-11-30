@@ -12,5 +12,12 @@ export const variables = defineEnvVars({
 		public: true,
 		static: true,
 		description: 'Supabase publishable (anon) key'
+	},
+	PUBLIC_GOOGLE_BOOKS_KEY: {
+		public: true,
+		static: true,
+		description:
+			'Google Books API key, restricted to the app site. Optional: without it search uses Open Library only.',
+		schema: (value: string | undefined) => value ?? ''
 	}
 });

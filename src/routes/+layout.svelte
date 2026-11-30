@@ -1,21 +1,77 @@
 <script lang="ts">
 	import '@lostgradient/cinder/styles';
+	// Cinder 0.30.0's ConfirmDialog renders Modal, Tooltip, Callout and Skeleton by
+	// importing their .svelte files directly, which skips their stylesheets. Load them
+	// once here or confirm dialogs render unstyled (re-check after upgrading Cinder).
+	import '@lostgradient/cinder/modal/styles';
+	import '@lostgradient/cinder/tooltip/styles';
+	import '@lostgradient/cinder/callout/styles';
+	import '@lostgradient/cinder/skeleton/styles';
+	import '@lostgradient/cinder/button/styles';
+	import '@lostgradient/cinder/input/styles';
 	import '../app.css';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { page } from '$app/state';
 	import { auth, startAuth } from '#lib/auth.svelte.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
+	import UndoToast from '#lib/components/UndoToast.svelte';
+	import { applyViewedSettings, loadSettings, resetSettings } from '#lib/settings.svelte.ts';
+	import { resumeMatchingIfStalled } from '#lib/matchClient.ts';
+	import { startViewAs, stopViewAs, viewAs } from '#lib/viewAs.svelte.ts';
+	import { goto } from '$app/navigation';
+	import Button from '@lostgradient/cinder/button';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	startAuth();
 
+	// Per-user settings (library holds flag) load once signed in, reset on sign-out.
+	$effect(() => {
+		if (auth.session)
+			loadSettings().then(async () => {
+				// After a reload in View as: re-check access and use their settings.
+				const t = viewAs.target;
+				if (t) {
+					try {
+						applyViewedSettings(await startViewAs(t));
+					} catch {
+						await exitViewAs();
+					}
+				} else resumeMatchingIfStalled();
+			});
+		else if (auth.ready) {
+			stopViewAs();
+			resetSettings();
+		}
+	});
+
+	async function exitViewAs() {
+		stopViewAs();
+		resetSettings();
+		await loadSettings();
+		await goto('/admin');
+	}
+
+	// Screens that only make changes aren't available while viewing someone.
+	const writeOnly = (path: string) =>
+		/^\/(add|import|match|settings)(\/|$)/.test(path) ||
+		/^\/book\/[^/]+\/(log|start)(\/|$)/.test(path);
+
+	// Lets CSS hide edit controls (.write-only) while viewing.
+	$effect(() => {
+		if (viewAs.target) document.documentElement.dataset.viewAs = '';
+		else delete document.documentElement.dataset.viewAs;
+	});
+
 	const tabs = [
 		{ href: '/', label: 'Reading' },
 		{ href: '/add', label: 'Add book' },
 		{ href: '/stats', label: 'Stats' }
 	];
+
+	// No Add book while viewing someone's library (read-only).
+	const shownTabs = $derived(viewAs.target ? tabs.filter((t) => t.href !== '/add') : tabs);
 
 	const isActive = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -26,11 +82,25 @@
 {:else if !auth.session}
 	<main class="app"><SignIn /></main>
 {:else}
-	<main class="app with-tabs">
-		{@render children()}
+	{#if viewAs.target}
+		<div class="view-as" role="status">
+			<span>Viewing <strong>{viewAs.target.email}</strong> · read-only</span>
+			<Button size="sm" variant="secondary" label="Exit" onclick={exitViewAs} />
+		</div>
+	{/if}
+	<main class="app with-tabs" class:viewing={!!viewAs.target}>
+		{#if viewAs.target && writeOnly(page.url.pathname)}
+			<p class="muted blocked">
+				This screen makes changes, so it's not available while viewing someone's library.
+				<a href="/">Back to their books</a>
+			</p>
+		{:else}
+			{@render children()}
+		{/if}
 	</main>
+	<UndoToast />
 	<nav class="tabs" aria-label="Main">
-		{#each tabs as tab (tab.href)}
+		{#each shownTabs as tab (tab.href)}
 			<a href={tab.href} aria-current={isActive(tab.href) ? 'page' : undefined}>{tab.label}</a>
 		{/each}
 	</nav>

@@ -4,9 +4,10 @@
 	import Button from '@lostgradient/cinder/button';
 	import Alert from '@lostgradient/cinder/alert';
 	import BookCard from '#lib/components/BookCard.svelte';
+	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
-	import { signOut } from '#lib/auth.svelte.ts';
+	import { undo } from '#lib/undo.svelte.ts';
 
 	let books = $state<Book[] | null>(null);
 	let progress = $state(new Map<string, ProgressRow[]>());
@@ -24,7 +25,17 @@
 	}
 	load();
 
+	// Reload after an undo removes a log.
+	let seenVersion = undo.version;
+	$effect(() => {
+		if (undo.version !== seenVersion) {
+			seenVersion = undo.version;
+			load();
+		}
+	});
+
 	const reading = $derived(books?.filter((b) => b.status === 'reading') ?? []);
+	const upNext = $derived(books?.filter((b) => b.status === 'up_next') ?? []);
 	const finished = $derived(
 		(books ?? [])
 			.filter((b) => b.status === 'finished')
@@ -35,7 +46,12 @@
 
 <header class="bar">
 	<h1 class="page-title">Currently reading</h1>
-	<Button variant="ghost" size="sm" label="Sign out" onclick={signOut} />
+	<nav class="bar-links" aria-label="More">
+		<Button variant="ghost" size="sm" href="/library" label="Library" />
+		<span class="write-only">
+			<Button variant="ghost" size="sm" href="/settings" label="Settings" />
+		</span>
+	</nav>
 </header>
 
 {#if error}
@@ -46,18 +62,22 @@
 	{#if reading.length === 0}
 		<EmptyState
 			title="Nothing in progress"
-			description="Add a book to start tracking."
+			description={upNext.length
+				? 'Start something from your Up next shelf below.'
+				: 'Add a book to start tracking.'}
 			kind="first-use"
 		>
-			<Button href="/add" variant="primary" label="Add a book" />
+			<span class="write-only"><Button href="/add" variant="primary" label="Add a book" /></span>
 		</EmptyState>
 	{:else}
 		<div class="cards">
 			{#each reading as book (book.id)}
-				<BookCard {book} days={progress.get(book.id) ?? []} />
+				<BookCard {book} days={progress.get(book.id) ?? []} onlogged={load} />
 			{/each}
 		</div>
 	{/if}
+
+	<UpNextShelf books={upNext} />
 
 	{#if finished.length}
 		<h2>Recently finished</h2>
@@ -70,6 +90,7 @@
 			{/each}
 		</ul>
 	{/if}
+	<a class="all-books" href="/library">All books →</a>
 {/if}
 
 <style>
@@ -77,6 +98,18 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
+	}
+	.bar-links {
+		display: flex;
+		gap: 0.25rem;
+		flex: none;
+	}
+	.all-books {
+		display: block;
+		padding: 0.75rem 0;
+		color: var(--cinder-accent-text);
+		font-weight: 600;
+		text-decoration: none;
 	}
 	.cards {
 		display: grid;

@@ -6,7 +6,8 @@ const result: BookResult = {
 	title: 'Project Hail Mary',
 	author: 'Andy Weir',
 	coverUrl: 'https://covers.openlibrary.org/b/id/1-M.jpg',
-	pages: 496
+	pages: 496,
+	authors: ['Andy Weir']
 };
 
 describe('coverPatch', () => {

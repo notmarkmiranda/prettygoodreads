@@ -8,11 +8,13 @@
 	import Button from '@lostgradient/cinder/button';
 	import { listBooks, listProgress, listAllLogs, type Book, type ProgressRow } from '#lib/data.ts';
 	import { toCsv, downloadCsv } from '#lib/export.ts';
-	import { monthly, yearly, bestDay, perBook } from '#lib/stats.ts';
+	import { monthly, yearly, bestDay, perBook, chartMonths } from '#lib/stats.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
 
-	let books = $state<Book[] | null>(null);
+	// Stats cover started books only; up-next books haven't begun.
+	type StartedBook = Book & { status: 'reading' | 'finished' | 'abandoned' };
+	let books = $state<StartedBook[] | null>(null);
 	let days = $state<ProgressRow[]>([]);
 	let error = $state('');
 	let view = $state<'month' | 'year'>('month');
@@ -36,7 +38,7 @@
 	Promise.all([listBooks(), listProgress()])
 		.then(([b, d]) => {
 			days = d;
-			books = b;
+			books = b.filter((x): x is StartedBook => x.status !== 'up_next');
 		})
 		.catch((e) => (error = (e as Error).message));
 
@@ -50,12 +52,10 @@
 		days: years.reduce((s, y) => s + y.daysLogged, 0)
 	});
 
-	// Oldest → newest for the chart.
-	const chartData = $derived(
-		[...months]
-			.reverse()
-			.map((m) => ({ month: formatMonth(m.period).replace(/ \d{4}$/, ''), pages: m.pages }))
-	);
+	// Last 12 months for the chart (unique labels; the table below has every month).
+	// Last 6 months (from your first month of reading): 12 month labels don't fit the
+	// page column legibly. The table below lists every month.
+	const chartData = $derived(chartMonths(months, localToday(), 6));
 	const rows = $derived(view === 'month' ? months : years);
 	const fmtNum = (n: number) => n.toLocaleString();
 </script>
@@ -78,10 +78,10 @@
 		/>
 	</StatisticGroup>
 
-	{#if chartData.length}
+	{#if chartData.some((m) => m.pages > 0)}
 		<section>
 			<BarChart
-				label="Pages read per month"
+				label={`Pages read, last ${chartData.length} ${chartData.length === 1 ? 'month' : 'months'}`}
 				data={chartData}
 				categoryKey="month"
 				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
@@ -125,8 +125,8 @@
 						<Table.Cell>{view === 'month' ? formatMonthShort(r.period) : r.period}</Table.Cell>
 						<Table.Cell align="right">{r.booksFinished}</Table.Cell>
 						<Table.Cell align="right">{fmtNum(r.pages)}</Table.Cell>
-						<Table.Cell align="right">{r.daysLogged}</Table.Cell>
-						<Table.Cell align="right">{r.avgPagesPerDay.toFixed(1)}</Table.Cell>
+						<Table.Cell align="right">{r.days ?? ''}</Table.Cell>
+						<Table.Cell align="right">{r.avgPagesPerDay?.toFixed(1) ?? ''}</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>
@@ -164,7 +164,7 @@
 			</Table.Body>
 		</Table>
 	</section>
-	<section class="export">
+	<section class="export write-only" id="backup">
 		<h2>Backup</h2>
 		<p class="muted">
 			Download every book and log as a CSV you can open in Numbers, Excel or Google Sheets.

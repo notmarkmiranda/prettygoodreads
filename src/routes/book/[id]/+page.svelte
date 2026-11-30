@@ -7,12 +7,20 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { offerUndo, undo } from '#lib/undo.svelte.ts';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
+	import BookMeta from '#lib/components/BookMeta.svelte';
+	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
+	import { holdLabel } from '#lib/holds.ts';
+	import { settings } from '#lib/settings.svelte.ts';
+	import { upNextFromBook, upNextToBook } from '#lib/upNext.ts';
+	import { extrasToRow } from '#lib/tags.ts';
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
+		addLog,
 		getBook,
 		listLogs,
 		listProgress,
@@ -20,6 +28,7 @@
 		updateLog,
 		deleteLog,
 		deleteBook,
+		unstartBook,
 		type Book,
 		type Log,
 		type ProgressRow
@@ -40,6 +49,8 @@
 	let busy = $state(false);
 	let confirmDeleteLog = $state<Log | null>(null);
 	let confirmDeleteBook = $state(false);
+	let confirmUnstart = $state(false);
+	let editingUpNext = $state<UpNextFormValue | null>(null);
 
 	async function load() {
 		try {
@@ -82,13 +93,16 @@
 			goal_type: book.goal_type,
 			goal_date: book.goal_date,
 			goal_pace: book.goal_pace,
-			due_date: book.due_date
+			due_date: book.due_date,
+			track_by: book.track_by,
+			tags: book.tags,
+			referred_by: book.referred_by ?? ''
 		};
 	}
 
 	const saveBook = (v: BookFormValue) =>
 		run(async () => {
-			await updateBook(id, { ...v, author: v.author.trim() || null });
+			await updateBook(id, { ...v, author: v.author.trim() || null, ...extrasToRow(v) });
 			editingBook = null;
 		});
 
@@ -103,6 +117,50 @@
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
 
+	// Finishing is a 100% log for today: the database marks the book finished
+	// (and dated) from it, and stats count it. Undo removes the log, which reopens it.
+	const markFinished = () =>
+		run(async () => {
+			const logId = await addLog(id, localToday(), 100);
+			offerUndo(`Finished · ${book!.title}`, () => deleteLog(logId));
+		});
+
+	// Reload after an undo.
+	let seenUndo = undo.version;
+	$effect(() => {
+		if (undo.version !== seenUndo) {
+			seenUndo = undo.version;
+			load();
+		}
+	});
+
+	// Back to the top of Up next; logs go with an undo that restores them.
+	async function unstart() {
+		if (!book) return;
+		busy = true;
+		error = '';
+		try {
+			const n = logs.length;
+			const restore = await unstartBook(book, logs);
+			offerUndo(
+				`Moved to Up next${n ? `, removed ${n} ${n === 1 ? 'log' : 'logs'}` : ''} · ${book.title}`,
+				restore
+			);
+			await goto('/up-next');
+		} catch (e) {
+			error = (e as Error).message;
+			busy = false;
+		}
+	}
+
+	const saveUpNext = (v: UpNextFormValue) =>
+		run(async () => {
+			await updateBook(id, upNextToBook(v, book!));
+			editingUpNext = null;
+		});
+
+	const markReady = () => run(() => updateBook(id, { hold_status: 'ready', hold_position: null }));
+
 	let findingCover = $state(false);
 
 	// Attach the picked cover and fill in details the book is missing.
@@ -113,14 +171,106 @@
 			await updateBook(id, coverPatch(book!, r));
 			findingCover = false;
 		});
+
+	// Back returns to where you came from (Library, Up next, Match books…), else home.
+	let backHref = $state('/');
+	afterNavigate(({ from }) => {
+		if (from?.url && !from.url.pathname.startsWith(`/book/${id}`))
+			backHref = from.url.pathname + from.url.search;
+	});
 </script>
 
-<a class="back" href="/">← Back</a>
+<a class="back" href={backHref}>← Back</a>
 
 {#if !book && !error}
 	<Spinner label="Loading" />
 {:else if book && s}
-	{#if editingBook}
+	{#if book.status === 'up_next'}
+		{#if editingUpNext}
+			<h1 class="page-title">Edit Up next book</h1>
+			<UpNextForm
+				bind:value={editingUpNext}
+				submitLabel="Save changes"
+				{busy}
+				onsubmit={saveUpNext}
+			/>
+			<Button variant="ghost" fullWidth label="Cancel" onclick={() => (editingUpNext = null)} />
+		{:else}
+			<header class="head">
+				{#if book.cover_url}<img class="cover big" src={book.cover_url} alt="" />{/if}
+				<div>
+					<h1 class="page-title">{book.title}</h1>
+					{#if book.author}<p class="muted">{book.author}</p>{/if}
+					<Badge
+						variant={settings.library_holds && book.hold_status === 'ready' ? 'success' : 'neutral'}
+					>
+						Up next{book.up_next_rank ? ` · #${book.up_next_rank}` : ''}
+					</Badge>
+				</div>
+			</header>
+			<BookMeta {book} />
+
+			{#if !book.cover_url || !book.author}
+				{#if findingCover}
+					<CoverPicker
+						title={book.title}
+						author={book.author}
+						onpick={pickCover}
+						oncancel={() => (findingCover = false)}
+					/>
+				{:else}
+					<div class="find-cover write-only">
+						<Button
+							variant="soft"
+							size="sm"
+							label={book.cover_url ? 'Fill in details' : 'Find cover'}
+							onclick={() => (findingCover = true)}
+						/>
+					</div>
+				{/if}
+			{/if}
+
+			<p class="hold-line">{holdLabel(book, localToday(), settings.library_holds)}</p>
+			<dl class="facts">
+				{#if settings.library_holds && book.hold_expected_on && book.hold_status === 'waiting'}<div>
+						<dt>Expected</dt>
+						<dd>{formatDate(book.hold_expected_on)}</dd>
+					</div>{/if}
+				{#if settings.library_holds && book.hold_placed_on}<div>
+						<dt>Hold placed</dt>
+						<dd>{formatDate(book.hold_placed_on)}</dd>
+					</div>{/if}
+				{#if book.total_pages}<div>
+						<dt>Pages</dt>
+						<dd>{book.total_pages}</dd>
+					</div>{/if}
+				<div>
+					<dt>Added</dt>
+					<dd>{formatDate(book.created_at.slice(0, 10))}</dd>
+				</div>
+			</dl>
+
+			<div class="actions write-only">
+				<Button href={`/book/${id}/start`} variant="primary" label="Start reading" />
+				{#if settings.library_holds && book.hold_status === 'waiting'}
+					<Button variant="secondary" label="Hold is ready" loading={busy} onclick={markReady} />
+				{/if}
+				<Button
+					variant="ghost"
+					label="Edit"
+					onclick={() => (editingUpNext = upNextFromBook(book!))}
+				/>
+			</div>
+
+			<div class="danger-zone write-only">
+				<Button
+					variant="soft-danger"
+					label="Remove from Up next"
+					onclick={() => (confirmDeleteBook = true)}
+				/>
+			</div>
+		{/if}
+	{:else if editingBook}
 		<h1 class="page-title">Edit book</h1>
 		<BookForm bind:value={editingBook} submitLabel="Save changes" {busy} onsubmit={saveBook} />
 		<Button variant="ghost" fullWidth label="Cancel" onclick={() => (editingBook = null)} />
@@ -145,6 +295,7 @@
 				</Badge>
 			</div>
 		</header>
+		<BookMeta {book} />
 
 		{#if !book.cover_url || !book.author}
 			{#if findingCover}
@@ -155,7 +306,7 @@
 					oncancel={() => (findingCover = false)}
 				/>
 			{:else}
-				<div class="find-cover">
+				<div class="find-cover write-only">
 					<Button
 						variant="soft"
 						size="sm"
@@ -206,12 +357,13 @@
 				</div>{/if}
 		</dl>
 
-		<div class="actions">
+		<div class="actions write-only">
 			{#if book.status === 'reading'}
 				<Button href={`/book/${id}/log`} variant="primary" label="Log progress" />
 			{/if}
 			<Button variant="secondary" label="Edit book & goal" onclick={startEditBook} />
 			{#if book.status === 'reading'}
+				<Button variant="secondary" label="Mark finished" loading={busy} onclick={markFinished} />
 				<Button
 					variant="ghost"
 					label="Mark abandoned"
@@ -224,6 +376,14 @@
 					label="Reopen"
 					loading={busy}
 					onclick={() => setStatus('reading')}
+				/>
+			{/if}
+			{#if book.status === 'reading' || book.status === 'abandoned'}
+				<Button
+					variant="ghost"
+					label="Move back to Up next"
+					loading={busy}
+					onclick={() => (logs.length ? (confirmUnstart = true) : unstart())}
 				/>
 			{/if}
 		</div>
@@ -244,7 +404,6 @@
 									commitWhileTyping
 									adornment="%"
 									min={0}
-									max={100}
 									value={editingLog.percent}
 									onValueChange={(v) => editingLog && (editingLog.percent = v)}
 								/>
@@ -270,7 +429,7 @@
 							<span class="muted">
 								{#if pagesByDay.get(log.logged_on) !== undefined}{pagesByDay.get(log.logged_on)} pp{/if}
 							</span>
-							<span class="row-actions">
+							<span class="row-actions write-only">
 								<Button
 									size="sm"
 									variant="ghost"
@@ -291,7 +450,7 @@
 			</ul>
 		{/if}
 
-		<div class="danger-zone">
+		<div class="danger-zone write-only">
 			<Button
 				variant="soft-danger"
 				label="Delete book"
@@ -320,10 +479,23 @@
 />
 
 <ConfirmDialog
+	bind:open={confirmUnstart}
+	title="Move back to Up next?"
+	description={`This removes its ${logs.length} ${logs.length === 1 ? 'log' : 'logs'} so they don't count in your stats. You can undo right after.`}
+	confirmLabel="Move to Up next"
+	onConfirm={() => {
+		confirmUnstart = false;
+		unstart();
+	}}
+/>
+
+<ConfirmDialog
 	bind:open={confirmDeleteBook}
-	title="Delete this book?"
-	description="This removes the book and all of its logs. It can't be undone."
-	confirmLabel="Delete book"
+	title={book?.status === 'up_next' ? 'Remove from Up next?' : 'Delete this book?'}
+	description={book?.status === 'up_next'
+		? 'This removes the book from your shelf.'
+		: "This removes the book and all of its logs. It can't be undone."}
+	confirmLabel={book?.status === 'up_next' ? 'Remove' : 'Delete book'}
 	destructive
 	onConfirm={async () => {
 		await deleteBook(id);
@@ -349,6 +521,10 @@
 	}
 	.cover.big {
 		width: 5rem;
+	}
+	.hold-line {
+		margin: 0 0 0.5rem;
+		font-weight: 600;
 	}
 	.find-cover {
 		margin: -0.25rem 0 1rem;
@@ -378,6 +554,10 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
+	}
+	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
+	.actions > :global(*) {
+		flex-shrink: 0;
 	}
 	h2 {
 		margin: 2rem 0 0.5rem;

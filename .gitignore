@@ -26,3 +26,6 @@ vite.config.ts.timestamp-*
 # One-time import inputs/outputs (personal data)
 *.csv
 import.sql
+
+# Created by `deno check`; not used by the deploy
+deno.lock

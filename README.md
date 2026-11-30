@@ -10,6 +10,7 @@ A personal reading tracker that replaces the "Book Progress" Google Sheet. Progr
 2. Copy `.env.example` to `.env` and fill in the publishable values:
    - `PUBLIC_SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY` (the publishable key, **never** the service-role key)
+   - `PUBLIC_GOOGLE_BOOKS_KEY` (optional; see [Book search](#book-search))
 3. `npm run dev`
 
 ## Database
@@ -53,6 +54,84 @@ Run `import.sql` in the Supabase SQL editor. It runs in one transaction, refuses
 
 Stats sum the view's exact `pages` column and round once at the end. Summing the per-day rounded `pages_read` drifts by a few pages per book.
 
+## Library
+
+`/library` (Library in the home header, or All books → under Recently finished) lists every book with a status filter (All, Reading, Up next, Finished, Didn't finish, with counts) and forgiving search by title or author. All puts reading first, then Up next in priority order, then everything else by most recent activity. It shows 100 at a time. The filter is kept in the URL, so a book's Back link returns to the same list; Back on a book page goes wherever you came from. Logic and tests: `src/lib/library.ts`.
+
+## Tags and recommended by
+
+Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `referred_by` (who recommended it, free text). Both are edited in the add, edit, Up next and start-reading forms (`src/lib/components/BookExtras.svelte`); tags you've used before are offered as one-tap suggestions. The book page shows them, and each tag opens the Library filtered to it. The Library has a tag filter row that combines with the status filter (both kept in the URL), and search also matches tags and recommenders. The CSV export includes both (tags separated by `; `). Logic and tests: `src/lib/tags.ts`, `src/lib/library.ts`.
+
+## Up next and library holds
+
+**Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.
+
+**Feature flag.** Library-hold features are per user, behind `reading.settings.library_holds` (off by default; Settings → Track library holds). Off hides hold status, wait, place in line, the pinned Ready group and the start-reading due date. `loan_days` (default 21) sets that due date.
+
+Books on the Up next shelf have `status = 'up_next'`. Library holds use five fields on `reading.books`: `hold_status` (`waiting`/`ready`), `hold_placed_on`, `hold_expected_on`, `hold_position`, `library_title_id`. **Start reading** (`/book/[id]/start`) sets the book to `reading` with a 20-day goal and, for holds, a due date 21 days out (`src/lib/holds.ts`).
+
+**OverDrive/Libby integration (future):** Libby has no personal API; OverDrive's Circulation APIs require partner approval and the patron's library card and PIN. If access is granted, a sync would:
+
+1. Fetch holds and loans for the patron.
+2. Match each to a book by `library_title_id` (OverDrive's reserve ID), creating an `up_next` book when there's no match.
+3. Write `hold_status`, `hold_position` and `hold_expected_on` (today + OverDrive's estimated wait days), and, for a new loan, run the same Start reading defaults with the loan's real due date.
+
+Everything that reads holds goes through `src/lib/holds.ts`, so the screens wouldn't change.
+
+## Goodreads import
+
+Settings → **Import from Goodreads** (`/import`) reads Goodreads' "Export Library" CSV in the browser. Goodreads has had no public API since 2020. Shelves map as follows: read → finished (dated by Date Read), currently-reading → reading (started on Date Added), to-read → bottom of Up next (oldest added first), and a custom DNF/abandoned shelf → abandoned. Other shelves are skipped.
+
+- **Duplicates:** books already in the app are skipped, matched by Goodreads ID or by title (series suffix ignored) plus author, where a missing author on either side still counts as a match.
+- **Review list:** you can untick individual books before importing.
+- **Undo:** the whole import can be undone.
+- **No logs:** Goodreads has no daily progress, so imported books arrive without logs. They count toward books finished, not pages or days, and per-book duration and pace show "–".
+- **Not imported:** ratings and reviews.
+
+Logic and tests are in `src/lib/goodreads.ts`.
+
+## Admin dashboard
+
+`/admin` (linked from Settings for admins only) shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
+
+- **Access** is enforced in the database. `reading.admin_stats()` is `security definer` (it has to count everyone's rows) and refuses anyone not in `reading.admins`, including direct API calls. Supabase's security advisor flags it as a callable definer function; that's expected.
+- **Who's listed:** only people who use this app (they have a settings row, which is saved on first sign-in, or books), not every account in the shared project.
+- **Adding an admin** is done by user id in the SQL editor, never in a migration:
+  ```sql
+  insert into reading.admins (user_id)
+  select id from auth.users where email = '<their email>';
+  ```
+
+## Book search
+
+Add book and Find cover search **Open Library** and, when `PUBLIC_GOOGLE_BOOKS_KEY` is set, **Google Books** at the same time (`src/lib/bookSearch.ts`). Open Library's search index can lag new releases by months; Google usually has them within days.
+
+- **Merging:** Open Library results come first; a Google result is added only if it's a different book (same ISBN, or same title and author, counts as the same), otherwise it fills in a missing cover, page count or ISBN. Results are then ordered by how many typed words appear in the title and author (`src/lib/searchMerge.ts`).
+- **ISBN search:** typing or pasting an ISBN-10 or ISBN-13 (dashes fine) looks up that edition instead (`src/lib/isbn.ts` converts ISBN-10 to ISBN-13). Open Library is tried in order: search index → catalog (Books API) → its `/isbn/` endpoint, which imports books it doesn't have yet from partner sources → catalog again. Google is asked in parallel.
+- **Saved ISBN:** a book added or matched from a result with an ISBN keeps it, which helps later matching.
+- **Google key:** create an API key in Google Cloud with the Books API enabled, restricted to the Books API and to the site `prettygoodreads.vercel.app/*` (it ships in the app, so the restriction is what protects it). Free quota is 1,000 requests a day. Set it in Vercel and redeploy. Without it, search uses Open Library only.
+
+## View as (admin, read-only)
+
+The admin can open a read-only view of someone's library to help test and fix things, **only if that person turns it on**: Settings → Privacy → "Let the app's admin view my library" (`settings.allow_admin_view`, off by default).
+
+- **Database:** `reading.admin_view_books/logs/progress(p_user)` are `security definer` and refuse unless the caller is in `reading.admins` and the person has opted in. There are no write functions, and normal owner-only RLS is unchanged. `admin_view_start(p_user)` records `settings.admin_viewed_at`, which the person sees in their Settings.
+- **App:** the admin dashboard shows **View as (read-only)** for opted-in people. While viewing, reads go through those functions (`src/lib/viewAs.svelte.ts`, `readFrom`), every write in `data.ts`, settings and matching throws `ReadOnlyError`, edit controls (`.write-only`) are hidden, screens that only make changes (Add, Import, Match, Settings, Log, Start) are blocked, and a banner shows who you're viewing with **Exit**. View mode lasts for the browser tab's session.
+
+## Matching books to Open Library
+
+Settings → **Match books** (`/match`) finds covers and page counts for books without a cover. The work runs **on the server** in the Supabase Edge Function `supabase/functions/reading-match-books`, so a locked phone or closed app doesn't stop it.
+
+- **Starting:** the app sets `settings.match_requested_at` and calls the function with the person's sign-in. A Goodreads import starts it automatically.
+- **Batches:** the function replies right away, then works through that person's books with no cover and `ol_checked_at` null, ~1 Open Library request a second, in ~100 s batches. It starts its own next batch until none remain, then clears `match_requested_at`. `match_lock_until` makes sure only one batch runs per person.
+- **Self-healing:** if a chain breaks, the next app open sees unfinished work with nothing running and starts it again (`resumeMatchingIfStalled`).
+- **Matching rules:** ISBN lookup first (search index, then the catalog, which has new releases the index lacks), then title + author. If Open Library has no confident match and the Edge Function secret `GOOGLE_BOOKS_KEY` is set, Google Books is tried the same way (ISBN, then quoted title + author) with the same strict checks. A match without a cover doesn't end the search: later sources are still tried for a cover, while the first match keeps its ID and page count.
+- **Google key on the server:** it's the same website-restricted key as the app; the function sends `Referer: https://prettygoodreads.vercel.app/` so Google accepts it. Set it in Supabase → Edge Functions → Secrets. If Google errors (quota, bad key), the batch logs `backupError` and carries on with Open Library only. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
+- **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
+- **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
+
+The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()`.
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
@@ -78,6 +157,8 @@ Versions are pinned exactly (`save-exact=true` in `.npmrc`). **Cinder** (`@lostg
 2. `npm install -E @lostgradient/cinder@<version>`
 3. `npm test && npm run check && npm run build`, then check each screen on a phone-sized window.
 
+**Known Cinder 0.30.0 gap:** ConfirmDialog renders Modal, Tooltip, Callout and Skeleton without loading their stylesheets, so `src/routes/+layout.svelte` imports those `…/styles` once. After upgrading Cinder, open a confirm dialog (Delete book) and check it's still a styled bottom sheet; drop the imports if Cinder has fixed it.
+
 Cinder needs a recent Svelte 5 (see its `peerDependencies`), so a Cinder upgrade may need a Svelte upgrade too.
 
 ## Checks
@@ -87,6 +168,10 @@ GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, 
 ## Backup
 
 Stats → **Export CSV** downloads every book and log as one CSV, one row per log. Supabase's free tier has no downloadable backups, so export now and then.
+
+## Side safe areas
+
+Some phones and foldables put the status bar and camera in a strip down one side, reported as a left/right safe-area inset. `--safe-left` / `--safe-right` in `src/app.css` (from `env(safe-area-inset-*)`, needing `viewport-fit=cover`) pad the page, and every `position: fixed` element (tab bar, undo message, Cinder's docked dialog sheet) is offset by them too. There's no device detection: upright phones report 0. To test, force `:root { --safe-right: 64px }` and check nothing sits in the strip or scrolls sideways.
 
 ## Dates
 
