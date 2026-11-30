@@ -15,7 +15,12 @@
 			</ul>
 		{/if}
 		{#if book.referred_by}
-			<p class="muted">Recommended by <strong>{book.referred_by}</strong></p>
+			<p class="muted">
+				Recommended by
+				<a class="by" href={`/library?by=${encodeURIComponent(book.referred_by)}`}>
+					<strong>{book.referred_by}</strong>
+				</a>
+			</p>
 		{/if}
 	</div>
 {/if}
@@ -42,6 +47,9 @@
 		color: inherit;
 		font-size: var(--cinder-text-sm);
 		text-decoration: none;
+	}
+	.by {
+		color: inherit;
 	}
 	p {
 		margin: 0;
