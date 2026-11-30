@@ -68,6 +68,24 @@
 		}
 	}
 
+	// One tap to finish: a 100% log for today (the database marks the book finished).
+	let finishing = $state(false);
+	let finishError = $state('');
+	async function markFinished() {
+		if (finishing) return;
+		finishing = true;
+		finishError = '';
+		try {
+			const id = await addLog(book.id, today, 100);
+			offerUndo(`Finished · ${book.title}`, () => deleteLog(id));
+			await onlogged?.();
+		} catch (err) {
+			finishError = (err as Error).message;
+		} finally {
+			finishing = false;
+		}
+	}
+
 	const STATUS: Record<GoalStatus, { label: string; variant: 'success' | 'info' | 'warning' }> = {
 		ahead: { label: 'Ahead', variant: 'success' },
 		'on-track': { label: 'On track', variant: 'info' },
@@ -204,7 +222,17 @@
 				<a class="other-day" href={`/book/${book.id}/log`}>Log a different day →</a>
 			</form>
 		{:else}
-			<Button variant="primary" size="lg" fullWidth label="Log progress" onclick={openLog} />
+			<div class="card-actions">
+				<Button variant="primary" size="lg" label="Log progress" onclick={openLog} />
+				<Button
+					variant="secondary"
+					size="lg"
+					label="Mark finished"
+					loading={finishing}
+					onclick={markFinished}
+				/>
+			</div>
+			{#if finishError}<Alert variant="danger">{finishError}</Alert>{/if}
 		{/if}
 	</div>
 </Card>
@@ -263,6 +291,11 @@
 	.quick-row :global(input) {
 		font-size: 2rem;
 		text-align: center;
+	}
+	.card-actions {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
 	}
 	.quick-actions {
 		display: grid;
