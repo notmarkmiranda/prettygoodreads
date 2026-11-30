@@ -46,7 +46,10 @@
 
 <header class="bar">
 	<h1 class="page-title">Currently reading</h1>
-	<Button variant="ghost" size="sm" href="/settings" label="Settings" />
+	<nav class="bar-links" aria-label="More">
+		<Button variant="ghost" size="sm" href="/library" label="Library" />
+		<Button variant="ghost" size="sm" href="/settings" label="Settings" />
+	</nav>
 </header>
 
 {#if error}
@@ -85,6 +88,7 @@
 			{/each}
 		</ul>
 	{/if}
+	<a class="all-books" href="/library">All books →</a>
 {/if}
 
 <style>
@@ -92,6 +96,18 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
+	}
+	.bar-links {
+		display: flex;
+		gap: 0.25rem;
+		flex: none;
+	}
+	.all-books {
+		display: block;
+		padding: 0.75rem 0;
+		color: var(--cinder-accent-text);
+		font-weight: 600;
+		text-decoration: none;
 	}
 	.cards {
 		display: grid;

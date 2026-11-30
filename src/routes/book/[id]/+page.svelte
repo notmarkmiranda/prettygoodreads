@@ -7,7 +7,7 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { offerUndo } from '#lib/undo.svelte.ts';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
@@ -149,9 +149,16 @@
 			await updateBook(id, coverPatch(book!, r));
 			findingCover = false;
 		});
+
+	// Back returns to where you came from (Library, Up next, Match books…), else home.
+	let backHref = $state('/');
+	afterNavigate(({ from }) => {
+		if (from?.url && !from.url.pathname.startsWith(`/book/${id}`))
+			backHref = from.url.pathname + from.url.search;
+	});
 </script>
 
-<a class="back" href="/">← Back</a>
+<a class="back" href={backHref}>← Back</a>
 
 {#if !book && !error}
 	<Spinner label="Loading" />

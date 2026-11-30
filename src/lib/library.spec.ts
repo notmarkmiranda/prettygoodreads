@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { filterCounts, libraryList, parseFilter, statusLine } from './library';
+import type { Book } from './data';
+
+type B = Pick<
+	Book,
+	| 'id'
+	| 'title'
+	| 'author'
+	| 'status'
+	| 'started_on'
+	| 'finished_on'
+	| 'created_at'
+	| 'up_next_rank'
+>;
+const book = (id: string, status: Book['status'], extra: Partial<B> = {}): B => ({
+	id,
+	title: id,
+	author: null,
+	status,
+	started_on: '2026-01-01',
+	finished_on: null,
+	created_at: '2026-01-01T00:00:00Z',
+	up_next_rank: null,
+	...extra
+});
+
+const books: B[] = [
+	book('Old finished', 'finished', { finished_on: '2025-03-01' }),
+	book('Up two', 'up_next', { up_next_rank: 2 }),
+	book('Soul of Discipline', 'abandoned', { author: 'Brad Stulberg', started_on: '2026-09-10' }),
+	book('Reading now', 'reading', { started_on: '2026-11-20' }),
+	book('New finished', 'finished', { finished_on: '2026-11-24' }),
+	book('Up one', 'up_next', { up_next_rank: 1 })
+];
+const ids = (bs: B[]) => bs.map((b) => b.id);
+
+describe('libraryList', () => {
+	it('All: reading, then Up next in priority order, then the rest newest first', () => {
+		expect(ids(libraryList(books, 'all', ''))).toEqual([
+			'Reading now',
+			'Up one',
+			'Up two',
+			'New finished',
+			'Soul of Discipline',
+			'Old finished'
+		]);
+	});
+	it('filters by status, finished newest first', () => {
+		expect(ids(libraryList(books, 'finished', ''))).toEqual(['New finished', 'Old finished']);
+		expect(ids(libraryList(books, 'abandoned', ''))).toEqual(['Soul of Discipline']);
+	});
+	it('searches title and author forgivingly, within the filter', () => {
+		expect(ids(libraryList(books, 'all', 'stulberg'))).toEqual(['Soul of Discipline']);
+		expect(ids(libraryList(books, 'all', 'disciplin'))).toEqual(['Soul of Discipline']);
+		expect(libraryList(books, 'finished', 'stulberg')).toEqual([]);
+	});
+});
+
+describe('filterCounts and labels', () => {
+	it('counts each status', () => {
+		expect(filterCounts(books)).toEqual({
+			all: 6,
+			reading: 1,
+			up_next: 2,
+			finished: 2,
+			abandoned: 1
+		});
+	});
+	it('describes each status', () => {
+		expect(statusLine(books[1])).toBe('Up next #2');
+		expect(statusLine(book('x', 'finished'))).toBe('Finished');
+		expect(statusLine(books[2])).toMatch(/^Didn't finish · started Sep 10/);
+	});
+	it('falls back to All for an unknown filter in the URL', () => {
+		expect(parseFilter('abandoned')).toBe('abandoned');
+		expect(parseFilter('nope')).toBe('all');
+		expect(parseFilter(null)).toBe('all');
+	});
+});
