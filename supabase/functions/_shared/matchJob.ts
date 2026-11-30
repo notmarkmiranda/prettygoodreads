@@ -54,6 +54,15 @@ export interface MatchJobResult {
 	backupError?: string;
 }
 
+/**
+ * The first match keeps its identity (an Open Library ID beats a Google one);
+ * a later match only fills a missing cover or page count.
+ */
+function combine(a: BookResult | null, b: BookResult | null): BookResult | null {
+	if (!a || !b) return a ?? b;
+	return { ...a, coverUrl: a.coverUrl ?? b.coverUrl, pages: a.pages ?? b.pages };
+}
+
 export async function runMatchBatch(
 	deps: MatchJobDeps,
 	opts: MatchJobOptions
@@ -96,21 +105,30 @@ export async function runMatchBatch(
 	try {
 		for (const b of books) {
 			if (deps.now() - started > opts.budgetMs) break;
+			// Keep looking while the match so far has no cover: Open Library often
+			// knows the book (by ISBN) but has no cover image for it.
 			let match: BookResult | null = null;
+			const found = () => !!match?.coverUrl;
 			if (b.isbn) {
 				match = pickMatch(b, await withRetry(() => deps.searchByIsbn(b.isbn!)), true);
 				await deps.sleep(opts.paceMs);
 			}
-			if (!match) {
-				match = pickMatch(
+			if (!found()) {
+				const next = pickMatch(
 					b,
 					await withRetry(() => deps.searchByTitleAuthor(b.title, b.author)),
 					false
 				);
+				match = combine(match, next);
 				await deps.sleep(opts.paceMs);
 			}
-			if (!match && b.isbn) match = pickMatch(b, await backup({ isbn: b.isbn }), true);
-			if (!match) match = pickMatch(b, await backup({ title: b.title, author: b.author }), false);
+			if (!found() && b.isbn)
+				match = combine(match, pickMatch(b, await backup({ isbn: b.isbn }), true));
+			if (!found())
+				match = combine(
+					match,
+					pickMatch(b, await backup({ title: b.title, author: b.author }), false)
+				);
 			const patch = matchPatch(b, match, new Date(deps.now()).toISOString());
 			await deps.save(b.id, patch);
 			processed++;

@@ -131,6 +131,29 @@ describe('runMatchBatch with the Google Books backup', () => {
 		expect(saved.m).toMatchObject({ cover_url: 'https://books.google.com/The Martian' });
 	});
 
+	it('keeps looking for a cover when Open Library knows the book but has none', async () => {
+		const { deps, saved, calls } = harness([
+			pending('n', 'No Cover Book', 'Ann Author', '9780000000019')
+		]);
+		deps.searchByIsbn = async (isbn) => {
+			calls.push(`isbn:${isbn}`);
+			return [{ ...result('No Cover Book', 'Ann Author', false), externalId: '/works/OLnc' }];
+		};
+		deps.searchBackup = async (q) => {
+			calls.push(`google:${'isbn' in q ? 'isbn' : 'title'}`);
+			return 'isbn' in q ? [{ ...g('No Cover Book', 'Ann Author'), pages: 999 }] : [];
+		};
+		const r = await runMatchBatch(deps, { budgetMs: 1e9, paceMs: 1000 });
+		expect(r.covers).toBe(1);
+		expect(calls).toEqual(['isbn:9780000000019', 'title:No Cover Book', 'google:isbn']);
+		expect(saved.n).toEqual({
+			ol_checked_at: expect.any(String),
+			cover_url: 'https://books.google.com/No Cover Book', // cover from Google
+			open_library_id: '/works/OLnc', // identity from Open Library
+			total_pages: 300 // Open Library's page count is kept
+		});
+	});
+
 	it('still refuses a wrong author from the backup', async () => {
 		const { deps, saved } = harness([pending('d', 'Obscure Zine', 'Nobody')]);
 		deps.searchBackup = async () => [g('Obscure Zine', 'Somebody Else')];
