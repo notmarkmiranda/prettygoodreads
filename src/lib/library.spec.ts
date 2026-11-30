@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterCounts, libraryList, parseFilter, statusLine } from './library';
+import { filterCounts, libraryList, parseFilter, recommenderCounts, statusLine } from './library';
 import type { Book } from './data';
 
 type B = Pick<
@@ -69,6 +69,31 @@ describe('tags and recommended by', () => {
 		expect(ids(libraryList(tagged, 'finished', '', 'sci-fi'))).toEqual(['Dune']);
 		expect(libraryList(tagged, 'reading', '', 'sci-fi')).toEqual([]);
 	});
+	it('filters by who recommended it, ignoring case and spaces, with tag and status', () => {
+		const more = [
+			...tagged,
+			book('Dune Messiah', 'up_next', { tags: ['sci-fi'], referred_by: ' tyler ', up_next_rank: 2 })
+		];
+		expect(ids(libraryList(more, 'all', '', null, 'TYLER'))).toEqual(['Piranesi', 'Dune Messiah']);
+		expect(ids(libraryList(more, 'all', '', 'sci-fi', 'Tyler'))).toEqual(['Dune Messiah']);
+		expect(libraryList(more, 'finished', '', null, 'Tyler')).toEqual([]);
+	});
+
+	it('counts recommenders, merging spellings, most first', () => {
+		expect(
+			recommenderCounts([
+				{ referred_by: ' tyler ' },
+				{ referred_by: 'Tyler' },
+				{ referred_by: 'Mom' },
+				{ referred_by: null },
+				{ referred_by: '  ' }
+			])
+		).toEqual([
+			{ name: 'Tyler', count: 2 },
+			{ name: 'Mom', count: 1 }
+		]);
+	});
+
 	it('search also matches tags and who recommended it', () => {
 		expect(ids(libraryList(tagged, 'all', 'classic'))).toEqual(['Dune']);
 		expect(ids(libraryList(tagged, 'all', 'tyler'))).toEqual(['Piranesi']);

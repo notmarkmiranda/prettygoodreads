@@ -11,6 +11,8 @@
 		filterCounts,
 		libraryList,
 		parseFilter,
+		recommenderCounts,
+		recommenderKey,
 		statusLine,
 		type LibraryFilter
 	} from '#lib/library.ts';
@@ -24,6 +26,8 @@
 	let error = $state('');
 	let filter = $state<LibraryFilter>(parseFilter(page.url.searchParams.get('status')));
 	let tag = $state<string | null>(page.url.searchParams.get('tag'));
+	let by = $state<string | null>(page.url.searchParams.get('by'));
+	let allBy = $state(false);
 	let query = $state('');
 	let limit = $state(PAGE);
 	let allTags = $state(false);
@@ -39,11 +43,19 @@
 		else url.searchParams.set('status', filter);
 		if (tag) url.searchParams.set('tag', tag);
 		else url.searchParams.delete('tag');
+		if (by) url.searchParams.set('by', by);
+		else url.searchParams.delete('by');
 		goto(url, { replace: true, reset: false });
 	}
 
 	function choose(f: LibraryFilter) {
 		filter = f;
+		limit = PAGE;
+		syncUrl();
+	}
+
+	function chooseBy(name: string) {
+		by = by && recommenderKey(by) === recommenderKey(name) ? null : name;
 		limit = PAGE;
 		syncUrl();
 	}
@@ -54,8 +66,14 @@
 		syncUrl();
 	}
 
-	// Status counts follow the chosen tag, so the chips match what's listed.
-	const tagged = $derived(books && tag ? books.filter((b) => b.tags.includes(tag!)) : books);
+	// Status counts follow the chosen tag and recommender, so the chips match what's listed.
+	const tagged = $derived(
+		books?.filter(
+			(b) =>
+				(!tag || b.tags.includes(tag)) &&
+				(!by || recommenderKey(b.referred_by) === recommenderKey(by))
+		) ?? null
+	);
 	const counts = $derived(tagged ? filterCounts(tagged) : null);
 	const tags = $derived(books ? tagCounts(books) : []);
 	const TAGS_SHOWN = 12;
@@ -65,7 +83,20 @@
 			: // Keep the chosen tag visible even if it's not in the top few.
 				[...tags.slice(0, TAGS_SHOWN), ...tags.filter((t, i) => i >= TAGS_SHOWN && t.tag === tag)]
 	);
-	const shown = $derived(books ? libraryList(books, filter, query, tag) : []);
+	const shown = $derived(books ? libraryList(books, filter, query, tag, by) : []);
+
+	const recommenders = $derived(books ? recommenderCounts(books) : []);
+	const BY_SHOWN = 8;
+	const visibleBy = $derived(
+		allBy || recommenders.length <= BY_SHOWN
+			? recommenders
+			: [
+					...recommenders.slice(0, BY_SHOWN),
+					...recommenders.filter(
+						(r, i) => i >= BY_SHOWN && !!by && recommenderKey(r.name) === recommenderKey(by)
+					)
+				]
+	);
 </script>
 
 <a class="back" href="/">← Reading</a>
@@ -101,6 +132,7 @@
 	</div>
 
 	{#if tags.length}
+		<p class="row-label">Tags</p>
 		<div class="filters tags" role="group" aria-label="Tag">
 			{#each visibleTags as t (t.tag)}
 				<button
@@ -120,12 +152,33 @@
 		</div>
 	{/if}
 
+	{#if recommenders.length}
+		<p class="row-label">Recommended by</p>
+		<div class="filters tags" role="group" aria-label="Recommended by">
+			{#each visibleBy as r (r.name)}
+				<button
+					type="button"
+					class="chip person"
+					aria-pressed={!!by && recommenderKey(by) === recommenderKey(r.name)}
+					onclick={() => chooseBy(r.name)}
+				>
+					{r.name} <span class="count">{r.count}</span>
+				</button>
+			{/each}
+			{#if recommenders.length > BY_SHOWN}
+				<button type="button" class="chip more" onclick={() => (allBy = !allBy)}>
+					{allBy ? 'Fewer' : `All ${recommenders.length}`}
+				</button>
+			{/if}
+		</div>
+	{/if}
+
 	{#if shown.length === 0}
 		<p class="muted empty">
 			{query.trim()
 				? 'No books match that search.'
-				: tag
-					? `No books tagged #${tag} here.`
+				: tag || by
+					? 'No books match these filters.'
 					: 'No books here yet.'}
 		</p>
 	{:else}
@@ -196,6 +249,11 @@
 	}
 	.tags {
 		margin-top: 0;
+	}
+	.row-label {
+		margin: 0.5rem 0 0.25rem;
+		font-size: var(--cinder-text-xs);
+		color: var(--cinder-text-muted);
 	}
 	.chip.tag {
 		border-style: dashed;

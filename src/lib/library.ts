@@ -62,11 +62,15 @@ export function libraryList<T extends LibraryBook>(
 	books: T[],
 	filter: LibraryFilter,
 	query: string,
-	tag: string | null = null
+	tag: string | null = null,
+	by: string | null = null
 ): T[] {
 	const shown = sortFor(
 		books.filter(
-			(b) => (filter === 'all' || b.status === filter) && (!tag || (b.tags ?? []).includes(tag))
+			(b) =>
+				(filter === 'all' || b.status === filter) &&
+				(!tag || (b.tags ?? []).includes(tag)) &&
+				(!by || recommenderKey(b.referred_by) === recommenderKey(by))
 		),
 		filter
 	);
@@ -77,6 +81,33 @@ export function libraryList<T extends LibraryBook>(
 				(b) => `${b.title} ${b.author ?? ''} ${(b.tags ?? []).join(' ')} ${b.referred_by ?? ''}`
 			)
 		: shown;
+}
+
+/** "Tyler", " tyler " and "TYLER" are the same recommender. */
+export const recommenderKey = (name: string | null | undefined) =>
+	(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * People who recommended books, with how many each, most first. The name is
+ * shown as first typed, preferring a capitalised spelling.
+ */
+export function recommenderCounts(
+	books: { referred_by?: string | null }[]
+): { name: string; count: number }[] {
+	const m = new Map<string, { name: string; count: number }>();
+	for (const b of books) {
+		const key = recommenderKey(b.referred_by);
+		if (!key) continue;
+		const name = b.referred_by!.trim().replace(/\s+/g, ' ');
+		const g = m.get(key);
+		if (!g) m.set(key, { name, count: 1 });
+		else {
+			g.count++;
+			// Prefer a capitalised spelling ("Tyler") over an all-lowercase one.
+			if (g.name === g.name.toLowerCase() && name !== name.toLowerCase()) g.name = name;
+		}
+	}
+	return [...m.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export function filterCounts(books: LibraryBook[]): Record<LibraryFilter, number> {
