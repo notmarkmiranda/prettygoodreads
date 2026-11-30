@@ -60,7 +60,7 @@ Stats sum the view's exact `pages` column and round once at the end. Summing the
 
 ## Tags and recommended by
 
-Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `referred_by` (who recommended it, free text). Both are edited in the add, edit, Up next and start-reading forms (`src/lib/components/BookExtras.svelte`); tags you've used before are offered as one-tap suggestions. The book page shows them, and each tag opens the Library filtered to it. The Library has Tags and Recommended by filter rows that combine with the status filter (all kept in the URL as `status`, `tag`, `by`); recommenders match regardless of case or spacing ("Tyler" = " tyler "), and "Recommended by *name*" on a book page links to that filter. Search also matches tags and recommenders. The CSV export includes both (tags separated by `; `). Logic and tests: `src/lib/tags.ts`, `src/lib/library.ts`.
+Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `referred_by` (who recommended it, free text). Both are edited in the add, edit, Up next and start-reading forms (`src/lib/components/BookExtras.svelte`); tags you've used before are offered as one-tap suggestions. The book page shows them, and each tag opens the Library filtered to it. The Library has Tags and Recommended by filter rows that combine with the status filter (all kept in the URL as `status`, `tag`, `by`); recommenders match regardless of case or spacing ("Tyler" = " tyler "), and "Recommended by _name_" on a book page links to that filter. Search also matches tags and recommenders. The CSV export includes both (tags separated by `; `). Logic and tests: `src/lib/tags.ts`, `src/lib/library.ts`.
 
 ## Up next and library holds
 
