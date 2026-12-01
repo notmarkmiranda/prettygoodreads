@@ -165,6 +165,10 @@
 		</p>
 	{:else}
 		<h2>Prompts</h2>
+		<p class="muted note">
+			Read one book for each prompt. Prompts with a rule tick off on their own when a finished book
+			matches; for the others, tap <strong>Pick a book</strong> once you've finished one that fits.
+		</p>
 		<ul class="prompts">
 			{#each progress.prompts as r (r.prompt.id)}
 				<li class:met={!!r.book}>
