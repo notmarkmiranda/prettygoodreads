@@ -106,6 +106,37 @@
 
 	let error = $state('');
 
+	// Prompts: starters are ticked on and off; your own are added below them.
+	const isStarter = (p: PromptDraft) => STARTER_PROMPTS.some((s) => s.text === p.text);
+	const custom = $derived(value.prompts.filter((p) => !isStarter(p)));
+	function toggleStarter(sp: PromptDraft) {
+		value.prompts = value.prompts.some((p) => p.text === sp.text)
+			? value.prompts.filter((p) => p.text !== sp.text)
+			: [...value.prompts, { ...sp }];
+	}
+	let own = $state<PromptDraft>({ text: '', rule: 'none', value: '' });
+	let showRule = $state(false);
+	let ownError = $state('');
+	function addOwn() {
+		ownError = '';
+		const text = own.text.trim();
+		if (!text) return (ownError = 'Write the prompt first.');
+		if (value.prompts.some((p) => p.text.toLowerCase() === text.toLowerCase()))
+			return (ownError = 'You already have that prompt.');
+		if (own.rule === 'pages' && !(Number(own.value) > 0)) return (ownError = 'How many pages?');
+		if ((own.rule === 'tag' || own.rule === 'person') && !own.value.trim())
+			return (ownError = 'Fill in the rule, or set it back to "I pick the book".');
+		value.prompts = [...value.prompts, { ...own, text }];
+		own = { text: '', rule: 'none', value: '' };
+		showRule = false;
+	}
+	const ruleSummary = (p: PromptDraft) =>
+		p.rule === 'pages'
+			? `ticks off: over ${p.value} pages`
+			: p.rule === 'tag'
+				? `ticks off: tagged #${p.value.trim().toLowerCase()}`
+				: `ticks off: recommended by ${p.value.trim()}`;
+
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
@@ -115,7 +146,7 @@
 			return (error = value.kind === 'pages' ? 'How many pages?' : 'How many books?');
 		if (value.kind === 'checklist' && !editing) {
 			value.prompts = value.prompts.filter((p) => p.text.trim());
-			if (!value.prompts.length) return (error = 'Add at least one prompt.');
+			if (!value.prompts.length) return (error = 'Tick at least one prompt, or add your own.');
 			const bad = value.prompts.find(
 				(p) => p.rule !== 'none' && !(p.rule === 'pages' ? Number(p.value) > 0 : p.value.trim())
 			);
@@ -193,54 +224,90 @@
 
 	{#if value.kind === 'checklist' && !editing}
 		<fieldset class="prompts">
-			<legend>Prompts</legend>
+			<legend>Your prompts</legend>
 			<p class="muted hint">
-				A prompt with a rule ticks itself off when a finished book matches. Otherwise you pick the
-				book on the challenge's page.
+				A prompts challenge is a reading checklist: each prompt is <strong>
+					one book to read
+				</strong>. You finish the challenge by reading a book for every prompt you keep. Tick the
+				ones you want below, or write your own.
 			</p>
-			{#each value.prompts as p, i (i)}
-				<div class="prompt">
-					<Input id={`pr-text-${i}`} label={`Prompt ${i + 1}`} bind:value={p.text} />
+
+			<ul class="starters" aria-label="Starter prompts">
+				{#each STARTER_PROMPTS as sp (sp.text)}
+					{@const on = value.prompts.some((p) => p.text === sp.text)}
+					<li>
+						<label class="tick">
+							<input type="checkbox" checked={on} onchange={() => toggleStarter(sp)} />
+							<span>{sp.text}</span>
+							{#if sp.rule !== 'none'}<span class="auto">ticks off automatically</span>{/if}
+						</label>
+					</li>
+				{/each}
+			</ul>
+
+			{#if custom.length}
+				<ul class="custom" aria-label="Your own prompts">
+					{#each custom as p (p.text)}
+						<li>
+							<span class="text">{p.text}</span>
+							{#if p.rule !== 'none'}<span class="auto">{ruleSummary(p)}</span>{/if}
+							<button
+								type="button"
+								class="remove"
+								aria-label={`Remove ${p.text}`}
+								onclick={() => (value.prompts = value.prompts.filter((x) => x !== p))}
+							>
+								×
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="own">
+				<Input
+					id="pr-own"
+					label="Add your own prompt"
+					placeholder="e.g. A book set in Japan"
+					bind:value={own.text}
+				/>
+				{#if showRule}
 					<div class="two">
 						<Select
-							id={`pr-rule-${i}`}
+							id="pr-own-rule"
 							label="Ticks off when"
-							bind:value={p.rule}
+							bind:value={own.rule}
 							options={[...RULES]}
 						/>
-						{#if p.rule === 'pages'}
-							<Input id={`pr-val-${i}`} label="Pages" inputmode="numeric" bind:value={p.value} />
-						{:else if p.rule === 'tag'}
-							<Input id={`pr-val-${i}`} label="Tag" bind:value={p.value} />
-						{:else if p.rule === 'person'}
-							<Input id={`pr-val-${i}`} label="Person" bind:value={p.value} />
+						{#if own.rule !== 'none'}
+							<Input
+								id="pr-own-val"
+								label={own.rule === 'pages' ? 'Pages' : own.rule === 'tag' ? 'Tag' : 'Person'}
+								inputmode={own.rule === 'pages' ? 'numeric' : undefined}
+								bind:value={own.value}
+							/>
 						{/if}
 					</div>
-					<Button
-						size="sm"
-						variant="ghost"
-						label="Remove"
-						onclick={() => (value.prompts = value.prompts.filter((_, j) => j !== i))}
-					/>
-				</div>
-			{/each}
-			<div class="prompt-actions">
-				<Button
-					size="sm"
-					variant="secondary"
-					label="Add a prompt"
-					onclick={() =>
-						(value.prompts = [...value.prompts, { text: '', rule: 'none', value: '' }])}
-				/>
-				{#if value.prompts.length === 0}
-					<Button
-						size="sm"
-						variant="ghost"
-						label="Use starter prompts"
-						onclick={() => (value.prompts = STARTER_PROMPTS.map((p) => ({ ...p })))}
-					/>
 				{/if}
+				<div class="prompt-actions">
+					<Button size="sm" variant="secondary" label="Add prompt" onclick={addOwn} />
+					{#if !showRule}
+						<Button
+							size="sm"
+							variant="ghost"
+							label="Add a rule (optional)"
+							onclick={() => (showRule = true)}
+						/>
+					{/if}
+				</div>
+				{#if ownError}<p class="warn">{ownError}</p>{/if}
 			</div>
+
+			<p class="count" aria-live="polite">
+				{value.prompts.length === 0
+					? 'No prompts yet.'
+					: `${value.prompts.length} ${value.prompts.length === 1 ? 'prompt' : 'prompts'} · read one book for each`}
+			</p>
 		</fieldset>
 	{/if}
 
@@ -285,15 +352,73 @@
 		margin: 0;
 		font-size: var(--cinder-text-sm);
 	}
-	.prompt {
+	.starters,
+	.custom {
 		display: grid;
-		gap: 0.5rem;
-		padding: 0.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 		border: 1px solid var(--cinder-border-muted);
 		border-radius: 0.75rem;
 	}
-	.prompt :global(.cinder-button) {
-		justify-self: start;
+	.starters li + li,
+	.custom li + li {
+		border-top: 1px solid var(--cinder-border-faint);
+	}
+	.tick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.625rem;
+		padding: 0.625rem 0.75rem;
+		cursor: pointer;
+	}
+	.tick input {
+		width: 1.15rem;
+		height: 1.15rem;
+		accent-color: var(--cinder-accent-solid);
+	}
+	.auto {
+		width: 100%;
+		padding-left: 1.8rem;
+		color: var(--cinder-text-muted);
+		font-size: var(--cinder-text-xs);
+	}
+	.custom li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.5rem;
+		padding: 0.625rem 0.75rem;
+	}
+	.custom .text {
+		flex: 1;
+	}
+	.custom .auto {
+		order: 3;
+		padding-left: 0;
+	}
+	.remove {
+		padding: 0 0.375rem;
+		border: 0;
+		background: none;
+		color: var(--cinder-text-muted);
+		font-size: 1.25rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.own {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.warn {
+		margin: 0;
+		color: var(--cinder-status-warning-text);
+		font-size: var(--cinder-text-sm);
+	}
+	.count {
+		margin: 0;
+		font-weight: 600;
 	}
 	.prompt-actions {
 		display: flex;
