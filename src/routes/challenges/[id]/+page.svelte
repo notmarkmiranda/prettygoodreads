@@ -14,7 +14,7 @@
 	} from '#lib/components/ChallengeForm.svelte';
 	import { loadChallengeData, type ChallengeData } from '#lib/challengeData.ts';
 	import { challengeToForm, draftToPrompt, formToChallenge } from '#lib/challengeForm.ts';
-	import { progressOf, type Prompt } from '#lib/challenges.ts';
+	import { PROMPTS_ENABLED, progressOf, type Prompt } from '#lib/challenges.ts';
 	import {
 		addPrompt,
 		deleteChallenge,
@@ -46,7 +46,9 @@
 	}
 	load();
 
-	const challenge = $derived(data?.challenges.find((c) => c.id === id) ?? null);
+	const challenge = $derived(
+		data?.challenges.find((c) => c.id === id && (PROMPTS_ENABLED || c.kind !== 'checklist')) ?? null
+	);
 	const prompts = $derived(data?.prompts.filter((p) => p.challenge_id === id) ?? []);
 	const progress = $derived(
 		data && challenge ? progressOf(challenge, data.books, data.days, prompts, today) : null

@@ -40,7 +40,7 @@
 	import Select from '@lostgradient/cinder/select';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
-	import { defaultTitle, monthPeriod, yearPeriod } from '#lib/challenges.ts';
+	import { PROMPTS_ENABLED, defaultTitle, monthPeriod, yearPeriod } from '#lib/challenges.ts';
 	import { localToday } from '#lib/progress.ts';
 
 	interface Props {
@@ -168,7 +168,7 @@
 		>
 			<Segment value="books">Books</Segment>
 			<Segment value="pages">Pages</Segment>
-			<Segment value="checklist">Prompts</Segment>
+			{#if PROMPTS_ENABLED}<Segment value="checklist">Prompts</Segment>{/if}
 		</SegmentedControl>
 	{/if}
 
