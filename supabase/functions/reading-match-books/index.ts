@@ -1,4 +1,4 @@
-// Background cover matching for Pretty Good Reads.
+// Background cover matching for Good Pages.
 //
 // Called by the app with the person's sign-in token. Replies right away, then
 // matches that person's books (no cover, not yet checked) against Open Library,
@@ -32,7 +32,7 @@ const MAX_CHAIN = 200; // safety stop (~20,000 books)
 const REQUEST_TIMEOUT_MS = 15_000; // a stalled request fails rather than hanging the batch
 
 configureOpenLibrary({
-	userAgent: 'PrettyGoodReads/1.0 (personal reading tracker)',
+	userAgent: 'GoodPages/1.0 (personal reading tracker)',
 	timeoutMs: REQUEST_TIMEOUT_MS
 });
 

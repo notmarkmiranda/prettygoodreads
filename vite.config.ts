@@ -19,8 +19,8 @@ export default defineConfig({
 				registerType: 'autoUpdate',
 				injectRegister: false, // registered in src/app.html from the site root
 				manifest: {
-					name: 'Pretty Good Reads',
-					short_name: 'Reads',
+					name: 'Good Pages',
+					short_name: 'Good Pages',
 					description: 'Personal reading progress tracker',
 					start_url: '/',
 					scope: '/',
