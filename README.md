@@ -1,4 +1,4 @@
-# Pretty Good Reads
+# Good Pages
 
 A personal reading tracker that replaces the "Book Progress" Google Sheet. Progress is logged as a percent, several books can be in progress at once, and each book can have a date or pace goal.
 
@@ -109,7 +109,7 @@ Add book and Find cover search **Open Library** and, when `PUBLIC_GOOGLE_BOOKS_K
 - **Merging:** Open Library results come first; a Google result is added only if it's a different book (same ISBN, or same title and author, counts as the same), otherwise it fills in a missing cover, page count or ISBN. Results are then ordered by how many typed words appear in the title and author (`src/lib/searchMerge.ts`).
 - **ISBN search:** typing or pasting an ISBN-10 or ISBN-13 (dashes fine) looks up that edition instead (`src/lib/isbn.ts` converts ISBN-10 to ISBN-13). Open Library is tried in order: search index → catalog (Books API) → its `/isbn/` endpoint, which imports books it doesn't have yet from partner sources → catalog again. Google is asked in parallel.
 - **Saved ISBN:** a book added or matched from a result with an ISBN keeps it, which helps later matching.
-- **Google key:** create an API key in Google Cloud with the Books API enabled, restricted to the Books API and to the site `prettygoodreads.vercel.app/*` (it ships in the app, so the restriction is what protects it). Free quota is 1,000 requests a day. Set it in Vercel and redeploy. Without it, search uses Open Library only.
+- **Google key:** create an API key in Google Cloud with the Books API enabled, restricted to the Books API and to the sites `goodpages.app/*` and `prettygoodreads.vercel.app/*` (it ships in the app, so the restriction is what protects it). Free quota is 1,000 requests a day. Set it in Vercel and redeploy. Without it, search uses Open Library only.
 
 ## View as (admin, read-only)
 
@@ -126,7 +126,7 @@ Settings → **Match books** (`/match`) finds covers and page counts for books w
 - **Batches:** the function replies right away, then works through that person's books with no cover and `ol_checked_at` null, ~1 Open Library request a second, in ~100 s batches. It starts its own next batch until none remain, then clears `match_requested_at`. `match_lock_until` makes sure only one batch runs per person.
 - **Self-healing:** if a chain breaks, the next app open sees unfinished work with nothing running and starts it again (`resumeMatchingIfStalled`).
 - **Matching rules:** ISBN lookup first (search index, then the catalog, which has new releases the index lacks), then title + author. If Open Library has no confident match and the Edge Function secret `GOOGLE_BOOKS_KEY` is set, Google Books is tried the same way (ISBN, then quoted title + author) with the same strict checks. A match without a cover doesn't end the search: later sources are still tried for a cover, while the first match keeps its ID and page count.
-- **Google key on the server:** it's the same website-restricted key as the app; the function sends `Referer: https://prettygoodreads.vercel.app/` so Google accepts it. Set it in Supabase → Edge Functions → Secrets. If Google errors (quota, bad key), the batch logs `backupError` and carries on with Open Library only. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
+- **Google key on the server:** it's the same website-restricted key as the app; the function sends `Referer: https://prettygoodreads.vercel.app/` (`APP_SITE` in the function) so Google accepts it; that address stays on the key's allowed list for this. Set it in Supabase → Edge Functions → Secrets. If Google errors (quota, bad key), the batch logs `backupError` and carries on with Open Library only. Only confident matches are saved (`src/lib/matching.ts`); fills only missing cover, `open_library_id` and page count.
 - **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
 - **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
 
@@ -142,7 +142,7 @@ The service worker caches the app; a new deploy downloads in the background and 
 
 ## Deploy
 
-Hosted on Vercel at https://prettygoodreads.vercel.app. Every push to the production branch deploys. `vercel.json` builds the static app into `build/` and rewrites every route to `index.html`. The project needs `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set in Vercel; both are public values.
+Hosted on Vercel at https://goodpages.app (the Vercel project is still named `prettygoodreads`, so https://prettygoodreads.vercel.app works too). Every push to the production branch deploys. `vercel.json` builds the static app into `build/` and rewrites every route to `index.html`. The project needs `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set in Vercel; both are public values.
 
 ## Scripts
 

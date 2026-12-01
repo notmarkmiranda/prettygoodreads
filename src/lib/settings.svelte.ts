@@ -34,7 +34,7 @@ let loading: Promise<void> | null = null;
 
 /**
  * Load once per session. On someone's first sign-in there's no row yet: save the
- * defaults, which also marks them as a Pretty Good Reads user (the admin dashboard
+ * defaults, which also marks them as a Good Pages user (the admin dashboard
  * lists people with a settings row or books, not every account in the project).
  */
 export function loadSettings(): Promise<void> {

@@ -27,7 +27,7 @@
 		exportError = '';
 		try {
 			const [b, logs] = await Promise.all([listBooks(), listAllLogs()]);
-			downloadCsv(`pretty-good-reads-${localToday()}.csv`, toCsv(b, logs));
+			downloadCsv(`good-pages-${localToday()}.csv`, toCsv(b, logs));
 		} catch (e) {
 			exportError = (e as Error).message;
 		} finally {

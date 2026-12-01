@@ -47,7 +47,7 @@
 
 <section class="signin">
 	<img src="/icons/icon-192.png" alt="" width="72" height="72" />
-	<h1>Pretty Good Reads</h1>
+	<h1>Good Pages</h1>
 
 	{#if step === 'email'}
 		<form onsubmit={submitEmail}>

@@ -175,8 +175,8 @@
 		</ul>
 		<p class="muted note">
 			Counts only. Book titles and reading details stay private unless someone turns on admin
-			viewing in their Settings, which allows a read-only View as. Lists people who have opened
-			Pretty Good Reads, not every account in the shared Supabase project.
+			viewing in their Settings, which allows a read-only View as. Lists people who have opened Good
+			Pages, not every account in the shared Supabase project.
 		</p>
 	</section>
 {/if}
