@@ -1,6 +1,7 @@
 /** Everything challenge progress needs, loaded together. */
 import { listBooks, listChallenges, listProgress, listPrompts, type Book } from './data.ts';
 import {
+	PROMPTS_ENABLED,
 	progressOf,
 	stateOf,
 	type Challenge,
@@ -33,7 +34,10 @@ export interface ChallengeWithProgress {
 
 /** Progress for every challenge, grouped: active (soonest ending first), upcoming, past. */
 export function withProgress(data: ChallengeData, today = localToday()) {
-	const all = data.challenges.map((challenge) => ({
+	const shown = PROMPTS_ENABLED
+		? data.challenges
+		: data.challenges.filter((c) => c.kind !== 'checklist');
+	const all = shown.map((challenge) => ({
 		challenge,
 		progress: progressOf(
 			challenge,

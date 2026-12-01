@@ -43,9 +43,9 @@
 	{#if groups.active.length + groups.upcoming.length + groups.past.length === 0}
 		<section class="empty">
 			<p>
-				Set yourself a goal: a number of books or pages for the year or a month, books with a tag or
-				from someone who recommends them, or a list of reading prompts. Progress fills in from what
-				you log, so there's nothing extra to track.
+				Set yourself a goal: a number of books or pages for the year or a month, or books with a tag
+				or from someone who recommends them. Progress fills in from what you log, so there's nothing
+				extra to track.
 			</p>
 			<span class="write-only">
 				<Button href="/challenges/new" variant="primary" label="Create a challenge" />

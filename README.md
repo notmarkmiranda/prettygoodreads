@@ -68,7 +68,7 @@ Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `re
 
 - **Books:** finished books in a period (year, month or custom), optionally only those with a tag and/or from a recommender.
 - **Pages:** pages logged in the period, plus the whole page count of books finished in it without logs (same rule as Stats).
-- **Prompts (checklist):** each prompt is met by a book you pick (once it's finished in the period) or by a rule (over N pages, a tag, a recommender) matching the earliest finished book. Starter prompts are offered.
+- **Prompts (checklist), paused:** hidden while the design is rethought (`PROMPTS_ENABLED = false` in `src/lib/challenges.ts`; tables and logic stay, so turning it back on needs no migration).
 - **Pace:** ahead/behind an even pace through the period, a projection, and Done when reached.
 - **Streaks:** current and longest run of days with a log (from the log dates; no table).
 

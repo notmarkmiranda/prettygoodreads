@@ -3,7 +3,7 @@
 	import StreakLine from './StreakLine.svelte';
 	import { listChallenges, listProgress, listPrompts, type Book } from '#lib/data.ts';
 	import { withProgress, type ChallengeData } from '#lib/challengeData.ts';
-	import { stateOf, streaks } from '#lib/challenges.ts';
+	import { PROMPTS_ENABLED, stateOf, streaks } from '#lib/challenges.ts';
 	import { localToday } from '#lib/progress.ts';
 
 	// Shown only to people with an active challenge; nobody else sees anything.
@@ -17,7 +17,9 @@
 		const today = localToday();
 		listChallenges()
 			.then(async (challenges) => {
-				if (!challenges.some((c) => stateOf(c, today) === 'active')) return (data = null);
+				const counts = (c: (typeof challenges)[number]) =>
+					stateOf(c, today) === 'active' && (PROMPTS_ENABLED || c.kind !== 'checklist');
+				if (!challenges.some(counts)) return (data = null);
 				const [days, prompts] = await Promise.all([listProgress(), listPrompts()]);
 				data = { books: current, days, challenges, prompts };
 			})

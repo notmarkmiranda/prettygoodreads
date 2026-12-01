@@ -8,6 +8,13 @@ import { recommenderKey } from './library.ts';
 
 export type ChallengeKind = 'books' | 'pages' | 'checklist';
 
+/**
+ * Prompt checklists are paused while their design is rethought: they can't be
+ * created and existing ones are hidden. The tables and logic stay, so turning
+ * this back on needs no migration.
+ */
+export const PROMPTS_ENABLED = false;
+
 export interface Challenge {
 	id: string;
 	title: string;
