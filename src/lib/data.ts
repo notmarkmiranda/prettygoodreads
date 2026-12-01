@@ -1,7 +1,8 @@
 import { db } from './supabase';
 import { assertWritable, readFrom } from './viewAs.svelte.ts';
-import type { BookGoal, DayProgress, ISODate } from './progress';
+import { localToday, type BookGoal, type DayProgress, type ISODate } from './progress';
 import type { HoldFields } from './holds';
+import type { Challenge, Prompt } from './challenges.ts';
 
 export type BookStatus = 'up_next' | 'reading' | 'finished' | 'abandoned';
 
@@ -26,6 +27,8 @@ export interface Book extends BookGoal, HoldFields {
 	tags: string[];
 	/** Who recommended the book. */
 	referred_by: string | null;
+	/** For a reread: the first read of the same book (each read is its own row). */
+	reread_of: string | null;
 	created_at: string;
 }
 
@@ -57,10 +60,13 @@ export type BookInput = Omit<
 	| 'ol_checked_at'
 	| 'tags'
 	| 'referred_by'
+	| 'reread_of'
 	| keyof HoldFields
 > &
 	Partial<HoldFields> &
-	Partial<Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at' | 'tags' | 'referred_by'>> & {
+	Partial<
+		Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at' | 'tags' | 'referred_by' | 'reread_of'>
+	> & {
 		track_by?: Book['track_by'];
 		status?: BookStatus;
 	};
@@ -85,7 +91,8 @@ function toBook(r: Record<string, unknown>): Book {
 		ol_checked_at: (r.ol_checked_at as string) ?? null,
 		library_title_id: (r.library_title_id as string) ?? null,
 		tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
-		referred_by: (r.referred_by as string) ?? null
+		referred_by: (r.referred_by as string) ?? null,
+		reread_of: (r.reread_of as string) ?? null
 	};
 }
 
@@ -304,4 +311,128 @@ export function byBook(rows: ProgressRow[]): Map<string, ProgressRow[]> {
 		m.set(r.book_id, list);
 	}
 	return m;
+}
+
+// ---------------------------------------------------------------------------
+// Rereads: each read is its own book row, linked to the first read.
+
+/** Every read of a book (the first read and its rereads), oldest first. */
+export async function listReads(book: Pick<Book, 'id' | 'reread_of'>): Promise<Book[]> {
+	const root = book.reread_of ?? book.id;
+	const rows = check(await readFrom('books').or(`id.eq.${root},reread_of.eq.${root}`));
+	return rows.map(toBook).sort((a: Book, b: Book) => a.created_at.localeCompare(b.created_at));
+}
+
+/**
+ * Start another read of a finished or abandoned book: a new up-next book with
+ * the same details, linked to the first read. Returns it; the caller sends the
+ * person to Start reading or leaves it on Up next.
+ */
+export async function createReread(book: Book): Promise<Book> {
+	assertWritable();
+	return createBook({
+		title: book.title,
+		author: book.author,
+		cover_url: book.cover_url,
+		external_id: book.external_id,
+		total_pages: book.total_pages,
+		isbn: book.isbn,
+		open_library_id: book.open_library_id,
+		track_by: book.track_by,
+		tags: book.tags,
+		referred_by: book.referred_by,
+		reread_of: book.reread_of ?? book.id,
+		status: 'up_next',
+		start_percent: 0,
+		started_on: localToday(),
+		goal_type: null,
+		goal_date: null,
+		goal_pace: null,
+		due_date: null
+	} as BookInput);
+}
+
+// ---------------------------------------------------------------------------
+// Challenges (progress is worked out in challenges.ts, never stored).
+
+const toChallenge = (r: Record<string, unknown>): Challenge => ({
+	...(r as unknown as Challenge),
+	target: n(r.target)
+});
+
+const toPrompt = (r: Record<string, unknown>): Prompt => ({
+	...(r as unknown as Prompt),
+	position: Number(r.position) || 0,
+	rule_min_pages: n(r.rule_min_pages)
+});
+
+export async function listChallenges(): Promise<Challenge[]> {
+	const rows = check(await readFrom('challenges').order('ends_on').order('created_at'));
+	return rows.map(toChallenge);
+}
+
+export async function getChallenge(id: string): Promise<Challenge> {
+	return toChallenge(check(await readFrom('challenges').eq('id', id).single()));
+}
+
+export async function listPrompts(challengeId?: string): Promise<Prompt[]> {
+	let q = readFrom('challenge_prompts').order('position').order('created_at');
+	if (challengeId) q = q.eq('challenge_id', challengeId);
+	return check(await q).map(toPrompt);
+}
+
+export type ChallengeInput = Omit<Challenge, 'id'>;
+export type PromptInput = Pick<
+	Prompt,
+	'text' | 'rule_min_pages' | 'rule_tag' | 'rule_referred_by' | 'book_id'
+>;
+
+export async function createChallenge(
+	c: ChallengeInput,
+	prompts: PromptInput[] = []
+): Promise<string> {
+	assertWritable();
+	const row = check(await db().from('challenges').insert(c).select('id').single()) as {
+		id: string;
+	};
+	if (prompts.length)
+		check(
+			await db()
+				.from('challenge_prompts')
+				.insert(prompts.map((p, i) => ({ ...p, challenge_id: row.id, position: i })))
+		);
+	return row.id;
+}
+
+export async function updateChallenge(id: string, patch: Partial<ChallengeInput>): Promise<void> {
+	assertWritable();
+	check(await db().from('challenges').update(patch).eq('id', id));
+}
+
+export async function deleteChallenge(id: string): Promise<void> {
+	assertWritable();
+	check(await db().from('challenges').delete().eq('id', id));
+}
+
+export async function addPrompt(
+	challengeId: string,
+	p: PromptInput,
+	position: number
+): Promise<void> {
+	assertWritable();
+	check(
+		await db()
+			.from('challenge_prompts')
+			.insert({ ...p, challenge_id: challengeId, position })
+	);
+}
+
+export async function updatePrompt(id: string, patch: Partial<PromptInput>): Promise<void> {
+	assertWritable();
+	check(await db().from('challenge_prompts').update(patch).eq('id', id));
+}
+
+export async function deletePrompt(id: string): Promise<void> {
+	assertWritable();
+	check(await db().from('challenge_prompts').delete().eq('id', id));
 }

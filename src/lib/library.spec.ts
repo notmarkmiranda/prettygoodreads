@@ -13,7 +13,7 @@ type B = Pick<
 	| 'created_at'
 	| 'up_next_rank'
 > &
-	Partial<Pick<Book, 'tags' | 'referred_by'>>;
+	Partial<Pick<Book, 'tags' | 'referred_by' | 'reread_of'>>;
 const book = (id: string, status: Book['status'], extra: Partial<B> = {}): B => ({
 	id,
 	title: id,
@@ -114,6 +114,11 @@ describe('filterCounts and labels', () => {
 		expect(statusLine(books[1])).toBe('Up next #2');
 		expect(statusLine(book('x', 'finished'))).toBe('Finished');
 		expect(statusLine(books[2])).toMatch(/^Didn't finish · started Sep 10/);
+	});
+	it('marks rereads', () => {
+		expect(
+			statusLine(book('x', 'finished', { finished_on: '2026-03-01', reread_of: 'y' }))
+		).toMatch(/^Finished Mar 1.* · reread$/);
 	});
 	it('falls back to All for an unknown filter in the URL', () => {
 		expect(parseFilter('abandoned')).toBe('abandoned');

@@ -28,7 +28,7 @@ type LibraryBook = Pick<
 	| 'created_at'
 	| 'up_next_rank'
 > &
-	Partial<Pick<Book, 'tags' | 'referred_by'>>;
+	Partial<Pick<Book, 'tags' | 'referred_by' | 'reread_of'>>;
 
 /** The date that best says when you last did something with the book. */
 const activity = (b: LibraryBook) => b.finished_on ?? b.started_on ?? b.created_at.slice(0, 10);
@@ -124,6 +124,10 @@ export function filterCounts(books: LibraryBook[]): Record<LibraryFilter, number
 
 /** "Reading · since Nov 3", "Up next #4", "Finished Nov 24", "Didn't finish". */
 export function statusLine(b: LibraryBook): string {
+	return statusOnly(b) + (b.reread_of ? ' · reread' : '');
+}
+
+function statusOnly(b: LibraryBook): string {
 	switch (b.status) {
 		case 'reading':
 			return b.started_on ? `Reading · since ${formatDate(b.started_on)}` : 'Reading';

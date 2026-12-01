@@ -5,6 +5,7 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import BookCard from '#lib/components/BookCard.svelte';
 	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
+	import HomeChallenges from '#lib/components/HomeChallenges.svelte';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { undo } from '#lib/undo.svelte.ts';
@@ -76,6 +77,8 @@
 			{/each}
 		</div>
 	{/if}
+
+	<HomeChallenges {books} />
 
 	<UpNextShelf books={upNext} />
 

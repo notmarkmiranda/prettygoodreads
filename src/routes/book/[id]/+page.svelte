@@ -13,6 +13,7 @@
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
 	import BookMeta from '#lib/components/BookMeta.svelte';
+	import ReadsList from '#lib/components/ReadsList.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
 	import { holdLabel } from '#lib/holds.ts';
 	import { settings } from '#lib/settings.svelte.ts';
@@ -21,7 +22,9 @@
 	import { coverPatch, type BookResult } from '#lib/openlibrary.ts';
 	import {
 		addLog,
+		createReread,
 		getBook,
+		listReads,
 		listLogs,
 		listProgress,
 		updateBook,
@@ -39,6 +42,8 @@
 	const id = page.params.id as string;
 
 	let book = $state<Book | null>(null);
+	// Every read of this book (first read and rereads), oldest first.
+	let reads = $state<Book[]>([]);
 	let logs = $state<Log[]>([]);
 	let days = $state<ProgressRow[]>([]);
 	let error = $state('');
@@ -55,6 +60,7 @@
 	async function load() {
 		try {
 			[book, logs, days] = await Promise.all([getBook(id), listLogs(id), listProgress([id])]);
+			reads = await listReads(book);
 		} catch (e) {
 			error = (e as Error).message;
 		}
@@ -114,6 +120,21 @@
 			await updateLog(e.id, e.date, e.percent);
 			editingLog = null;
 		});
+
+	// A new read of the same book: its own row, logs and finish, so it counts again.
+	// Start reading sets its goal; backing out leaves it on Up next.
+	async function readAgain() {
+		if (!book) return;
+		busy = true;
+		error = '';
+		try {
+			const next = await createReread(book);
+			await goto(`/book/${next.id}/start`);
+		} catch (e) {
+			error = (e as Error).message;
+			busy = false;
+		}
+	}
 
 	const setStatus = (status: 'reading' | 'abandoned') => run(() => updateBook(id, { status }));
 
@@ -209,6 +230,7 @@
 				</div>
 			</header>
 			<BookMeta {book} />
+			<ReadsList {book} {reads} />
 
 			{#if !book.cover_url || !book.author}
 				{#if findingCover}
@@ -296,6 +318,7 @@
 			</div>
 		</header>
 		<BookMeta {book} />
+		<ReadsList {book} {reads} />
 
 		{#if !book.cover_url || !book.author}
 			{#if findingCover}
@@ -377,6 +400,9 @@
 					loading={busy}
 					onclick={() => setStatus('reading')}
 				/>
+			{/if}
+			{#if book.status === 'finished' || book.status === 'abandoned'}
+				<Button variant="secondary" label="Read again" loading={busy} onclick={readAgain} />
 			{/if}
 			{#if book.status === 'reading' || book.status === 'abandoned'}
 				<Button

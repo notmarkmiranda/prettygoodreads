@@ -62,6 +62,20 @@ Stats sum the view's exact `pages` column and round once at the end. Summing the
 
 Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `referred_by` (who recommended it, free text). Both are edited in the add, edit, Up next and start-reading forms (`src/lib/components/BookExtras.svelte`); tags you've used before are offered as one-tap suggestions. The book page shows them, and each tag opens the Library filtered to it. The Library has Tags and Recommended by filter rows that combine with the status filter (all kept in the URL as `status`, `tag`, `by`); recommenders match regardless of case or spacing ("Tyler" = " tyler "), and "Recommended by _name_" on a book page links to that filter. Search also matches tags and recommenders. The CSV export includes both (tags separated by `; `). Logic and tests: `src/lib/tags.ts`, `src/lib/library.ts`.
 
+## Challenges and rereads
+
+`/challenges` (linked from Stats, and from the home screen once you have an active challenge; nobody without one sees anything) holds reading challenges. Progress is never stored: `src/lib/challenges.ts` works it out from books and logs.
+
+- **Books:** finished books in a period (year, month or custom), optionally only those with a tag and/or from a recommender.
+- **Pages:** pages logged in the period, plus the whole page count of books finished in it without logs (same rule as Stats).
+- **Prompts (checklist):** each prompt is met by a book you pick (once it's finished in the period) or by a rule (over N pages, a tag, a recommender) matching the earliest finished book. Starter prompts are offered.
+- **Pace:** ahead/behind an even pace through the period, a projection, and Done when reached.
+- **Streaks:** current and longest run of days with a log (from the log dates; no table).
+
+**Rereads** count each time. Read again on a finished or abandoned book creates a new book row with `reread_of` pointing at the first read, so each read has its own logs, start and finish, and counts in Stats and challenges. The book page lists every read ("Read 2 times"); the Library marks rereads.
+
+Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; prompts can only point at your own books), `books.reread_of`; View as reads them through `admin_view_challenges` / `admin_view_challenge_prompts`. Migration `20261207000000`.
+
 ## Up next and library holds
 
 **Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.
