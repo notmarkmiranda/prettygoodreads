@@ -65,7 +65,9 @@ export function stopViewAs(): void {
 }
 
 /** A read of one of the app's tables, or the admin's read-only copy while viewing. */
-export function readFrom(table: 'books' | 'logs' | 'daily_progress') {
+export function readFrom(
+	table: 'books' | 'logs' | 'daily_progress' | 'challenges' | 'challenge_prompts'
+) {
 	const t = viewAs.target;
 	if (!t) return db().from(table).select('*');
 	const fn = table === 'daily_progress' ? 'admin_view_progress' : `admin_view_${table}`;

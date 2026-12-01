@@ -60,7 +60,10 @@
 	const fmtNum = (n: number) => n.toLocaleString();
 </script>
 
-<h1 class="page-title">Stats</h1>
+<header class="stats-bar">
+	<h1 class="page-title">Stats</h1>
+	<a class="challenges-link" href="/challenges">Challenges →</a>
+</header>
 
 {#if error}
 	<Alert variant="danger">{error}</Alert>
@@ -181,6 +184,17 @@
 {/if}
 
 <style>
+	.stats-bar {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 1rem;
+	}
+	.challenges-link {
+		color: var(--cinder-accent-text);
+		font-weight: 600;
+		text-decoration: none;
+	}
 	section {
 		display: grid;
 		gap: 0.75rem;
