@@ -3,7 +3,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import Alert from '@lostgradient/cinder/alert';
 	import { db } from '#lib/supabase.ts';
-	import { formatDate } from '#lib/format.ts';
+	import { formatDate, timeAgo } from '#lib/format.ts';
 	import { localToday, daysBetween } from '#lib/progress.ts';
 	import Button from '@lostgradient/cinder/button';
 	import { goto } from '$app/navigation';
@@ -29,6 +29,7 @@
 		pages_30d: number;
 		library_holds: boolean;
 		allow_admin_view: boolean;
+		last_seen: string | null;
 	}
 
 	let users = $state<UserStats[] | null>(null);
@@ -87,7 +88,7 @@
 		}
 	}
 
-	const lastSeen = (u: UserStats) => {
+	const lastLogged = (u: UserStats) => {
 		if (!u.last_log_on) return 'Never logged';
 		const d = daysBetween(u.last_log_on, today);
 		return d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`;
@@ -123,8 +124,9 @@
 				<li class="user">
 					<div class="who">
 						<strong class="email">{u.email}</strong>
+						<span class="seen">Last seen {timeAgo(u.last_seen)}</span>
 						<span class="muted">
-							Joined {formatDate(u.joined_on)} · Last log {lastSeen(u).toLowerCase()}
+							Joined {formatDate(u.joined_on)} · Last log {lastLogged(u).toLowerCase()}
 						</span>
 					</div>
 					<dl class="nums">
@@ -218,6 +220,10 @@
 	}
 	.email {
 		overflow-wrap: anywhere;
+	}
+	.seen {
+		font-size: var(--cinder-text-sm);
+		font-weight: 600;
 	}
 	.who .muted {
 		font-size: var(--cinder-text-sm);
