@@ -22,6 +22,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import { onMount } from 'svelte';
 	import { startAppUpdates } from '#lib/appUpdate.ts';
+	import { touchLastSeen } from '#lib/lastSeen.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -29,7 +30,15 @@
 	startAuth();
 
 	// Reload into a new deploy automatically (see src/lib/appUpdate.ts).
-	onMount(startAppUpdates);
+	onMount(() => {
+		startAppUpdates();
+		// Coming back to the app counts as being seen (throttled in touchLastSeen).
+		const onVisible = () => {
+			if (document.visibilityState === 'visible' && auth.session) touchLastSeen();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		return () => document.removeEventListener('visibilitychange', onVisible);
+	});
 
 	// Per-user settings (library holds flag) load once signed in, reset on sign-out.
 	$effect(() => {
@@ -43,7 +52,10 @@
 					} catch {
 						await exitViewAs();
 					}
-				} else resumeMatchingIfStalled();
+				} else {
+					resumeMatchingIfStalled();
+					touchLastSeen();
+				}
 			});
 		else if (auth.ready) {
 			stopViewAs();

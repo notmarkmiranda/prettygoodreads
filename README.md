@@ -109,6 +109,7 @@ Logic and tests are in `src/lib/goodreads.ts`.
 `/admin` (linked from Settings for admins only) shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
 
 - **Access** is enforced in the database. `reading.admin_stats()` is `security definer` (it has to count everyone's rows) and refuses anyone not in `reading.admins`, including direct API calls. Supabase's security advisor flags it as a callable definer function; that's expected.
+- **Last seen:** the app records its last open in `settings.last_seen_at` (at most every 15 minutes, on open and when it comes back on screen, never during View as; `src/lib/lastSeen.ts`). Before someone opens a version that records it, the dashboard falls back to their last sign-in, which goes stale because sessions last for weeks.
 - **Who's listed:** only people who use this app (they have a settings row, which is saved on first sign-in, or books), not every account in the shared project.
 - **Adding an admin** is done by user id in the SQL editor, never in a migration:
   ```sql
