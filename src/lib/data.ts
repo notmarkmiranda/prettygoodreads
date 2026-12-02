@@ -1,5 +1,6 @@
 import { db } from './supabase';
 import { assertWritable, readFrom } from './viewAs.svelte.ts';
+import { fetchAll } from './paging.ts';
 import { localToday, type BookGoal, type DayProgress, type ISODate } from './progress';
 import type { HoldFields } from './holds';
 import type { Challenge, Prompt } from './challenges.ts';
@@ -114,34 +115,36 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
 
 /** Every tag you've used, for suggestions in the book forms. */
 export async function listTags(): Promise<string[]> {
-	const rows = check(await readFrom('books').not('tags', 'eq', '{}'));
-	return [...new Set((rows as { tags: string[] }[]).flatMap((r) => r.tags ?? []))].sort();
+	const rows = await fetchAll<{ tags: string[] }>((from, to) =>
+		readFrom('books').not('tags', 'eq', '{}').order('id').range(from, to)
+	);
+	return [...new Set(rows.flatMap((r) => r.tags ?? []))].sort();
 }
 
 /** Every book, paged past PostgREST's 1,000-row cap (Goodreads imports get big). */
 export async function listBooks(): Promise<Book[]> {
-	const PAGE = 1000;
-	const out: Book[] = [];
-	for (let from = 0; ; from += PAGE) {
-		const rows = check(
-			await readFrom('books')
-				.order('started_on', { ascending: false })
-				.order('id')
-				.range(from, from + PAGE - 1)
-		);
-		out.push(...rows.map(toBook));
-		if (rows.length < PAGE) return out;
-	}
+	const rows = await fetchAll<Record<string, unknown>>((from, to) =>
+		readFrom('books').order('started_on', { ascending: false }).order('id').range(from, to)
+	);
+	return rows.map(toBook);
 }
 
 export async function getBook(id: string): Promise<Book> {
 	return toBook(check(await readFrom('books').eq('id', id).single()));
 }
 
+/**
+ * Daily progress rows (one per book per logged day), every page of them:
+ * Stats, streaks and challenges read the whole history, which outgrows one
+ * 1,000-row response in time.
+ */
 export async function listProgress(bookIds?: string[]): Promise<ProgressRow[]> {
-	let q = readFrom('daily_progress').order('logged_on');
-	if (bookIds) q = q.in('book_id', bookIds);
-	return check(await q).map(toProgress);
+	const rows = await fetchAll<Record<string, unknown>>((from, to) => {
+		let q = readFrom('daily_progress').order('logged_on').order('book_id');
+		if (bookIds) q = q.in('book_id', bookIds);
+		return q.range(from, to);
+	});
+	return rows.map(toProgress);
 }
 
 export async function listLogs(bookId: string): Promise<Log[]> {
@@ -157,25 +160,12 @@ export async function listLogs(bookId: string): Promise<Log[]> {
 	}));
 }
 
-/** Every log for the signed-in user (for the CSV export). Paged past PostgREST's 1,000-row cap. */
+/** Every log for the signed-in user (for the CSV export), every page. */
 export async function listAllLogs(): Promise<Log[]> {
-	const PAGE = 1000;
-	const out: Log[] = [];
-	for (let from = 0; ; from += PAGE) {
-		const rows = check(
-			await readFrom('logs')
-				.order('logged_on')
-				.order('id')
-				.range(from, from + PAGE - 1)
-		);
-		out.push(
-			...rows.map((r: Record<string, unknown>) => ({
-				...(r as unknown as Log),
-				percent: Number(r.percent)
-			}))
-		);
-		if (rows.length < PAGE) return out;
-	}
+	const rows = await fetchAll<Record<string, unknown>>((from, to) =>
+		readFrom('logs').order('logged_on').order('id').range(from, to)
+	);
+	return rows.map((r) => ({ ...(r as unknown as Log), percent: Number(r.percent) }));
 }
 
 /** Insert a log and return its id (so it can be undone). */
