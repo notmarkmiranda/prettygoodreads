@@ -634,12 +634,14 @@
 	.actions > :global(:first-child:nth-last-child(odd)) {
 		grid-column: 1 / -1;
 	}
-	/* Same two columns as the buttons, so each link sits centered under one. */
+	/* Rarer actions below a divider, in the same two columns as the buttons. */
 	.more-actions {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
-		margin-top: 0.75rem;
+		margin-top: 1rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--cinder-border-muted);
 	}
 	h2 {
 		margin: 2rem 0 0.5rem;
