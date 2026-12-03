@@ -185,6 +185,7 @@
 	const markReady = () => run(() => updateBook(id, { hold_status: 'ready', hold_position: null }));
 
 	let findingCover = $state(false);
+	let recommending = $state(false);
 	// The result picked in Find cover, for tag suggestions from its subjects.
 	let pickedSource = $state<BookResult | null>(null);
 
@@ -237,7 +238,6 @@
 			<BookMeta {book} />
 			<TagSuggestions {book} source={pickedSource} onadded={load} />
 			<ReadsList {book} {reads} />
-			<RecommendPanel {book} />
 
 			{#if !book.cover_url || !book.author}
 				{#if findingCover}
@@ -289,7 +289,9 @@
 					label="Edit"
 					onclick={() => (editingUpNext = upNextFromBook(book!))}
 				/>
+				<Button variant="secondary" label="Recommend" onclick={() => (recommending = true)} />
 			</div>
+			<RecommendPanel {book} bind:open={recommending} />
 
 			<div class="danger-zone write-only">
 				<Button
@@ -327,7 +329,6 @@
 		<BookMeta {book} />
 		<TagSuggestions {book} source={pickedSource} onadded={load} />
 		<ReadsList {book} {reads} />
-		<RecommendPanel {book} />
 
 		{#if !book.cover_url || !book.author}
 			{#if findingCover}
@@ -421,7 +422,9 @@
 					onclick={() => (logs.length ? (confirmUnstart = true) : unstart())}
 				/>
 			{/if}
+			<Button variant="secondary" label="Recommend" onclick={() => (recommending = true)} />
 		</div>
+		<RecommendPanel {book} bind:open={recommending} />
 
 		<h2>Log history</h2>
 		{#if logs.length === 0}

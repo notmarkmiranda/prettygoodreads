@@ -484,6 +484,21 @@ export async function createRecommendation(
 	return code;
 }
 
+/** Your newest recommendation of this book, so sharing it again reuses the link. */
+export async function latestRecommendation(
+	bookId: string
+): Promise<{ code: string; note: string | null } | null> {
+	const rows = check(
+		await db()
+			.from('recommendations')
+			.select('code, note')
+			.eq('source_book_id', bookId)
+			.order('created_at', { ascending: false })
+			.limit(1)
+	) as { code: string; note: string | null }[];
+	return rows[0] ?? null;
+}
+
 export async function getRecommendation(code: string): Promise<Recommendation | null> {
 	const rows = check(await db().rpc('get_recommendation', { p_code: code })) as Record<
 		string,
