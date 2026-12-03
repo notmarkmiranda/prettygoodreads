@@ -1,22 +1,31 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Button from '@lostgradient/cinder/button';
 	import Input from '@lostgradient/cinder/input';
 	import Alert from '@lostgradient/cinder/alert';
-	import { createRecommendation, listRecommendationAdds, type Book } from '#lib/data.ts';
+	import {
+		createRecommendation,
+		latestRecommendation,
+		listRecommendationAdds,
+		type Book
+	} from '#lib/data.ts';
 	import { settings, saveSettings } from '#lib/settings.svelte.ts';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { cleanName, nameFromEmail } from '#lib/names.ts';
 
 	// Recommend this book with a link, and see who added your recommendations.
-	let { book }: { book: Book } = $props();
-
-	let open = $state(false);
+	// `open` is controlled by the Recommend button in the book page's actions.
+	let { book, open = $bindable(false) }: { book: Book; open?: boolean } = $props();
 	let name = $state('');
 	let note = $state('');
 	let busy = $state(false);
 	let error = $state('');
 	let link = $state('');
 	let copied = $state(false);
+	let loading = $state(false);
+	// The link came from an earlier share of this book, not a new one.
+	let reused = $state(false);
+	let savedNote = $state<string | null>(null);
 	let addedBy = $state<string[]>([]);
 
 	$effect(() => {
@@ -24,12 +33,55 @@
 		listRecommendationAdds(id).then((names) => (addedBy = names));
 	});
 
-	function start() {
-		open = true;
+	// Each time the panel opens, start fresh.
+	// (untrack: saving your name during a share must not reset the panel.)
+	$effect(() => {
+		if (open) untrack(start);
+	});
+
+	// Recommending a book again reuses its last link (same page, same adds).
+	async function start() {
 		link = '';
 		copied = false;
 		error = '';
+		reused = false;
+		note = '';
 		name = settings.display_name ?? nameFromEmail(auth.session?.user.email);
+		loading = true;
+		try {
+			const prev = await latestRecommendation(book.id);
+			if (prev && open) {
+				link = linkFor(prev.code);
+				savedNote = prev.note;
+				reused = true;
+			}
+		} catch {
+			// no earlier link to show; make a new one
+		} finally {
+			loading = false;
+		}
+	}
+
+	const linkFor = (code: string) => `${location.origin}/r/${code}`;
+	const shareText = (fromName: string) =>
+		`${fromName} recommends ${book.title}${book.author ? ` by ${book.author}` : ''}`;
+
+	async function send(fromName: string) {
+		if (navigator.share) {
+			try {
+				await navigator.share({ title: book.title, text: shareText(fromName), url: link });
+			} catch (e) {
+				if ((e as Error).name !== 'AbortError') await copy();
+			}
+		} else await copy();
+	}
+
+	// Write a different note: that needs a new link (the old one keeps its note).
+	function fresh() {
+		link = '';
+		copied = false;
+		reused = false;
+		note = savedNote ?? '';
 	}
 
 	async function copy() {
@@ -49,15 +101,9 @@
 			if (!fromName) throw new Error('Add your name first.');
 			if (!settings.display_name) await saveSettings({ display_name: fromName });
 			const code = await createRecommendation(book, fromName, note);
-			link = `${location.origin}/r/${code}`;
-			const text = `${fromName} recommends ${book.title}${book.author ? ` by ${book.author}` : ''}`;
-			if (navigator.share) {
-				try {
-					await navigator.share({ title: book.title, text, url: link });
-				} catch (e) {
-					if ((e as Error).name !== 'AbortError') await copy();
-				}
-			} else await copy();
+			link = linkFor(code);
+			savedNote = note.trim() || null;
+			await send(fromName);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -71,23 +117,35 @@
 {/if}
 
 <div class="write-only">
-	{#if !open}
-		<Button size="sm" variant="ghost" label="Recommend" onclick={start} />
-	{:else}
+	{#if open}
 		<section class="panel" aria-label="Recommend this book">
-			{#if link}
+			{#if loading}
+				<p class="muted">Checking for an earlier link…</p>
+			{:else if link}
 				<p>
-					<strong>Link ready.</strong>
+					<strong>{reused ? 'Your link for this book.' : 'Link ready.'}</strong>
 					{copied ? 'Copied — paste it anywhere.' : 'Send it to anyone with a Good Pages account.'}
 				</p>
 				<p class="link">{link}</p>
+				{#if reused && savedNote}<p class="saved-note">“{savedNote}”</p>{/if}
 				<div class="row">
+					{#if reused}
+						<Button
+							size="sm"
+							variant="primary"
+							label="Share link"
+							onclick={() => send(settings.display_name ?? cleanName(name) ?? '')}
+						/>
+					{/if}
 					<Button
 						size="sm"
 						variant="secondary"
 						label={copied ? 'Copied' : 'Copy link'}
 						onclick={copy}
 					/>
+					{#if reused}
+						<Button size="sm" variant="ghost" label="New note" onclick={fresh} />
+					{/if}
 					<Button size="sm" variant="ghost" label="Done" onclick={() => (open = false)} />
 				</div>
 			{:else}
@@ -134,6 +192,10 @@
 	}
 	.panel p {
 		margin: 0;
+	}
+	.saved-note {
+		font-size: var(--cinder-text-sm);
+		font-style: italic;
 	}
 	.link {
 		font-size: var(--cinder-text-sm);
