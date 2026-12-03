@@ -72,7 +72,7 @@
 
 	// Screens that only make changes aren't available while viewing someone.
 	const writeOnly = (path: string) =>
-		/^\/(add|import|match|settings)(\/|$)/.test(path) ||
+		/^\/(add|import|match|settings|r)(\/|$)/.test(path) ||
 		/^\/book\/[^/]+\/(log|start)(\/|$)/.test(path);
 
 	// Lets CSS hide edit controls (.write-only) while viewing.

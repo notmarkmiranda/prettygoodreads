@@ -4,12 +4,15 @@
 	import PinInput from '@lostgradient/cinder/pin-input';
 	import Alert from '@lostgradient/cinder/alert';
 	import { sendCode, verifyCode } from '#lib/auth.svelte.ts';
+	import { CONTACT_EMAIL, OWNER_NAME } from '#lib/config.ts';
 
 	let step = $state<'email' | 'code'>('email');
 	let email = $state('');
 	let code = $state('');
 	let busy = $state(false);
 	let error = $state('');
+	// Sign-ups aren't open: an email without an account gets a friendly note.
+	let inviteOnly = $state(false);
 
 	async function submitEmail(e: SubmitEvent) {
 		e.preventDefault();
@@ -19,11 +22,14 @@
 		}
 		busy = true;
 		error = '';
+		inviteOnly = false;
 		try {
 			await sendCode(email);
 			step = 'code';
 		} catch (err) {
-			error = (err as Error).message;
+			const message = (err as Error).message;
+			if (/signups? not allowed|user not found/i.test(message)) inviteOnly = true;
+			else error = message;
 		} finally {
 			busy = false;
 		}
@@ -97,6 +103,14 @@
 		</form>
 	{/if}
 
+	{#if inviteOnly}
+		<Alert variant="info">
+			Good Pages is invite-only for now. Ask {OWNER_NAME} to add you:
+			<a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Good Pages invite')}`}>
+				{CONTACT_EMAIL}
+			</a>
+		</Alert>
+	{/if}
 	{#if error}
 		<Alert variant="danger">{error}</Alert>
 	{/if}
