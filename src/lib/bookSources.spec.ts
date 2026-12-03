@@ -51,7 +51,8 @@ describe('lookupIsbn', () => {
 				coverUrl: 'https://covers.openlibrary.org/b/id/9-M.jpg',
 				pages: 320,
 				authors: ['Angela Duckworth'],
-				isbn: ISBN
+				isbn: ISBN,
+				subjects: []
 			}
 		]);
 	});
@@ -133,6 +134,7 @@ describe('Google Books', () => {
 			coverUrl: 'https://books.google.com/x?id=abc&zoom=1',
 			pages: 320,
 			authors: ['Angela Duckworth'],
+			categories: [],
 			isbn: ISBN
 		});
 	});

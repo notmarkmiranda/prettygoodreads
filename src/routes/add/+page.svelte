@@ -106,9 +106,12 @@
 
 	// The picked edition's ISBN, saved with the book (helps later matching).
 	let pickedIsbn: string | null = null;
+	// The picked result, for tag suggestions from its subjects.
+	let picked = $state<BookResult | null>(null);
 
 	function open(fields: Partial<BookFormValue> = {}) {
 		pickedIsbn = null;
+		picked = null;
 		form = { ...blank(), ...fields };
 		upForm = { ...blankUpNext(), ...fields };
 	}
@@ -122,6 +125,7 @@
 			total_pages: r.pages
 		});
 		pickedIsbn = r.isbn ?? null;
+		picked = r;
 	}
 
 	async function saveUpNext(v: UpNextFormValue) {
@@ -186,13 +190,20 @@
 		</SegmentedControl>
 	</div>
 	{#if dest === 'reading'}
-		<BookForm bind:value={form} submitLabel="Start reading" {busy} onsubmit={save} />
+		<BookForm
+			bind:value={form}
+			submitLabel="Start reading"
+			{busy}
+			source={picked}
+			onsubmit={save}
+		/>
 	{:else}
 		<UpNextForm
 			bind:value={upForm}
 			submitLabel="Add to Up next"
 			{busy}
 			{queueSize}
+			source={picked}
 			onsubmit={saveUpNext}
 		/>
 	{/if}

@@ -32,10 +32,12 @@
 		value: BookFormValue;
 		submitLabel: string;
 		busy?: boolean;
+		/** The picked search result, for tag suggestions from its subjects. */
+		source?: { subjects?: string[]; categories?: string[] } | null;
 		onsubmit: (value: BookFormValue) => void;
 	}
 
-	let { value = $bindable(), submitLabel, busy = false, onsubmit }: Props = $props();
+	let { value = $bindable(), submitLabel, busy = false, source = null, onsubmit }: Props = $props();
 
 	// Goal picker: quick day counts, a custom date, a pace, or none.
 	const QUICK_DAYS = [14, 20, 21];
@@ -97,7 +99,7 @@
 <form class="book-form" onsubmit={submit}>
 	<Input id="title" label="Title" bind:value={value.title} required size="lg" />
 	<Input id="author" label="Author" bind:value={value.author} optional />
-	<BookExtras idPrefix="bk" bind:tags={value.tags} bind:referred_by={value.referred_by} />
+	<BookExtras idPrefix="bk" bind:tags={value.tags} bind:referred_by={value.referred_by} {source} />
 
 	<SegmentedControl
 		id="track-by"

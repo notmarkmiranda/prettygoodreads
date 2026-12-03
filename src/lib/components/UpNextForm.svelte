@@ -35,6 +35,8 @@
 		busy?: boolean;
 		/** Show the Top / Bottom / # choice; pass the current queue length. */
 		queueSize?: number | null;
+		/** The picked search result, for tag suggestions from its subjects. */
+		source?: { subjects?: string[]; categories?: string[] } | null;
 		onsubmit: (value: UpNextFormValue) => void;
 	}
 
@@ -43,6 +45,7 @@
 		submitLabel,
 		busy = false,
 		queueSize = null,
+		source = null,
 		onsubmit
 	}: Props = $props();
 
@@ -68,7 +71,7 @@
 <form class="up-next-form" onsubmit={submit}>
 	<Input id="un-title" label="Title" bind:value={value.title} required size="lg" />
 	<Input id="un-author" label="Author" bind:value={value.author} optional />
-	<BookExtras idPrefix="un" bind:tags={value.tags} bind:referred_by={value.referred_by} />
+	<BookExtras idPrefix="un" bind:tags={value.tags} bind:referred_by={value.referred_by} {source} />
 	<NumberInput
 		commitWhileTyping
 		id="un-pages"

@@ -25,6 +25,8 @@ export function mergeResults(primary: BookResult[], backup: BookResult[]): BookR
 		dup.coverUrl ??= b.coverUrl;
 		dup.pages ??= b.pages;
 		dup.isbn ??= b.isbn;
+		if (b.subjects?.length) dup.subjects = [...(dup.subjects ?? []), ...b.subjects];
+		if (b.categories?.length) dup.categories = [...(dup.categories ?? []), ...b.categories];
 	}
 	return out;
 }

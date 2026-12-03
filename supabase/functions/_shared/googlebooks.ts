@@ -15,6 +15,7 @@ interface Volume {
 		authors?: string[];
 		pageCount?: number;
 		imageLinks?: { thumbnail?: string; smallThumbnail?: string };
+		categories?: string[];
 		industryIdentifiers?: { type: string; identifier: string }[];
 	};
 }
@@ -39,6 +40,7 @@ export function fromVolume(v: Volume): BookResult | null {
 		coverUrl: googleCover(i.imageLinks?.thumbnail ?? i.imageLinks?.smallThumbnail),
 		pages: i.pageCount || null,
 		authors: i.authors ?? [],
+		categories: i.categories ?? [],
 		isbn: raw ? parseIsbn(raw) : null
 	};
 }
