@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { selectOnTap } from '#lib/selectOnTap.ts';
 	import Button from '@lostgradient/cinder/button';
 	import NumberInput from '@lostgradient/cinder/number-input';
 	import DatePicker from '@lostgradient/cinder/date-picker';
@@ -25,6 +26,8 @@
 		.then(([b, l]) => {
 			book = b;
 			logs = l;
+			// Start at the last logged value so + and − step from it (typing replaces it).
+			entry = byPages ? percentToPage(previous, total) : previous;
 		})
 		.catch((e) => (error = (e as Error).message));
 
@@ -76,7 +79,7 @@
 	</p>
 
 	<form onsubmit={save}>
-		<div class="big">
+		<div class="big" use:selectOnTap>
 			{#if byPages}
 				<NumberInput
 					id="percent"

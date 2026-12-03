@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { selectOnTap } from '#lib/selectOnTap.ts';
 	import Card from '@lostgradient/cinder/card';
 	import Progress from '@lostgradient/cinder/progress';
 	import Badge from '@lostgradient/cinder/badge';
@@ -43,7 +44,8 @@
 
 	async function openLog() {
 		logging = true;
-		entry = null;
+		// Start at the last logged value so + and − step from it (typing replaces it).
+		entry = byPages ? currentPage : s.current;
 		logError = '';
 		await tick();
 		document.getElementById(`quick-${book.id}`)?.focus();
@@ -165,7 +167,7 @@
 	<div class="write-only">
 		{#if logging}
 			<form class="quick" onsubmit={saveLog}>
-				<div class="quick-row">
+				<div class="quick-row" use:selectOnTap>
 					{#if byPages}
 						<NumberInput
 							id={`quick-${book.id}`}
