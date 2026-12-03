@@ -280,16 +280,28 @@
 			</dl>
 
 			<div class="actions write-only">
-				<Button href={`/book/${id}/start`} variant="primary" label="Start reading" />
+				<Button href={`/book/${id}/start`} variant="primary" fullWidth label="Start reading" />
 				{#if settings.library_holds && book.hold_status === 'waiting'}
-					<Button variant="secondary" label="Hold is ready" loading={busy} onclick={markReady} />
+					<Button
+						variant="secondary"
+						fullWidth
+						label="Hold is ready"
+						loading={busy}
+						onclick={markReady}
+					/>
 				{/if}
 				<Button
-					variant="ghost"
+					variant="secondary"
+					fullWidth
 					label="Edit"
 					onclick={() => (editingUpNext = upNextFromBook(book!))}
 				/>
-				<Button variant="secondary" label="Recommend" onclick={() => (recommending = true)} />
+				<Button
+					variant="secondary"
+					fullWidth
+					label="Recommend"
+					onclick={() => (recommending = true)}
+				/>
 			</div>
 			<RecommendPanel {book} bind:open={recommending} />
 
@@ -390,40 +402,63 @@
 				</div>{/if}
 		</dl>
 
+		<!-- Main actions in a two-column grid; rarer ones as quiet links below. -->
 		<div class="actions write-only">
 			{#if book.status === 'reading'}
-				<Button href={`/book/${id}/log`} variant="primary" label="Log progress" />
-			{/if}
-			<Button variant="secondary" label="Edit book & goal" onclick={startEditBook} />
-			{#if book.status === 'reading'}
-				<Button variant="secondary" label="Mark finished" loading={busy} onclick={markFinished} />
+				<Button href={`/book/${id}/log`} variant="primary" fullWidth label="Log progress" />
 				<Button
-					variant="ghost"
-					label="Mark abandoned"
+					variant="secondary"
+					fullWidth
+					label="Mark finished"
 					loading={busy}
-					onclick={() => setStatus('abandoned')}
+					onclick={markFinished}
 				/>
 			{:else if book.status === 'abandoned'}
 				<Button
-					variant="ghost"
+					variant="secondary"
+					fullWidth
 					label="Reopen"
 					loading={busy}
 					onclick={() => setStatus('reading')}
 				/>
 			{/if}
 			{#if book.status === 'finished' || book.status === 'abandoned'}
-				<Button variant="secondary" label="Read again" loading={busy} onclick={readAgain} />
+				<Button
+					variant="secondary"
+					fullWidth
+					label="Read again"
+					loading={busy}
+					onclick={readAgain}
+				/>
 			{/if}
-			{#if book.status === 'reading' || book.status === 'abandoned'}
+			<Button variant="secondary" fullWidth label="Edit book & goal" onclick={startEditBook} />
+			<Button
+				variant="secondary"
+				fullWidth
+				label="Recommend"
+				onclick={() => (recommending = true)}
+			/>
+		</div>
+		{#if book.status === 'reading' || book.status === 'abandoned'}
+			<div class="more-actions write-only">
+				{#if book.status === 'reading'}
+					<Button
+						variant="ghost"
+						size="sm"
+						label="Mark abandoned"
+						loading={busy}
+						onclick={() => setStatus('abandoned')}
+					/>
+				{/if}
 				<Button
 					variant="ghost"
+					size="sm"
 					label="Move back to Up next"
 					loading={busy}
 					onclick={() => (logs.length ? (confirmUnstart = true) : unstart())}
 				/>
-			{/if}
-			<Button variant="secondary" label="Recommend" onclick={() => (recommending = true)} />
-		</div>
+			</div>
+		{/if}
 		<RecommendPanel {book} bind:open={recommending} />
 
 		<h2>Log history</h2>
@@ -589,13 +624,23 @@
 		font-weight: 600;
 	}
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
 	}
-	/* Wrap whole buttons onto the next line rather than squeezing their labels. */
-	.actions > :global(*) {
-		flex-shrink: 0;
+	/* With an odd number of buttons, the first (main) one takes the full row. */
+	.actions > :global(:first-child:nth-last-child(odd)) {
+		grid-column: 1 / -1;
+	}
+	.more-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		margin-top: 0.5rem;
+	}
+	/* Line the quiet links' text up with the buttons above. */
+	.more-actions > :global(:first-child) {
+		margin-left: -12px; /* the ghost button's side padding */
 	}
 	h2 {
 		margin: 2rem 0 0.5rem;
