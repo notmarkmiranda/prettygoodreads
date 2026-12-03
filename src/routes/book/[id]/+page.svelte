@@ -444,6 +444,7 @@
 				{#if book.status === 'reading'}
 					<Button
 						variant="ghost"
+						fullWidth
 						size="sm"
 						label="Mark abandoned"
 						loading={busy}
@@ -452,8 +453,9 @@
 				{/if}
 				<Button
 					variant="ghost"
+					fullWidth
 					size="sm"
-					label="Move back to Up next"
+					label="Back to Up next"
 					loading={busy}
 					onclick={() => (logs.length ? (confirmUnstart = true) : unstart())}
 				/>
@@ -632,15 +634,12 @@
 	.actions > :global(:first-child:nth-last-child(odd)) {
 		grid-column: 1 / -1;
 	}
+	/* Same two columns as the buttons, so each link sits centered under one. */
 	.more-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		margin-top: 0.5rem;
-	}
-	/* Line the quiet links' text up with the buttons above. */
-	.more-actions > :global(:first-child) {
-		margin-left: -12px; /* the ghost button's side padding */
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
 	}
 	h2 {
 		margin: 2rem 0 0.5rem;
