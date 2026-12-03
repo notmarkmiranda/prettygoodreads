@@ -11,6 +11,10 @@ export interface BookResult {
 	authors: string[];
 	/** ISBN-13, when the result is a specific edition (ISBN lookups, Google Books). */
 	isbn?: string | null;
+	/** Open Library subjects (raw, noisy), for tag suggestions (src/lib/subjects.ts). */
+	subjects?: string[];
+	/** Google Books categories ("Fiction / Science Fiction / General"). */
+	categories?: string[];
 }
 
 interface Doc {
@@ -18,6 +22,7 @@ interface Doc {
 	title: string;
 	author_name?: string[];
 	cover_i?: number;
+	subject?: string[];
 	number_of_pages_median?: number;
 }
 
@@ -47,7 +52,7 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 	return patch;
 }
 
-const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn';
+const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn,subject';
 
 let requestHeaders: Record<string, string> = {};
 let timeoutMs = 0;
@@ -78,7 +83,8 @@ async function search(params: Record<string, string>, signal?: AbortSignal): Pro
 		author: d.author_name?.[0] ?? null,
 		coverUrl: d.cover_i ? coverUrl(d.cover_i) : null,
 		pages: d.number_of_pages_median ?? null,
-		authors: d.author_name ?? []
+		authors: d.author_name ?? [],
+		subjects: (d.subject ?? []).slice(0, 40)
 	}));
 }
 
@@ -100,6 +106,7 @@ interface BooksApiEntry {
 	authors?: { name: string }[];
 	number_of_pages?: number;
 	cover?: { small?: string; medium?: string; large?: string };
+	subjects?: { name: string }[];
 }
 
 /** Open Library's Books API: one edition by ISBN, read from the catalog rather than the search index. */
@@ -121,7 +128,8 @@ async function booksApi(isbn: string, signal?: AbortSignal): Promise<BookResult 
 		coverUrl: cover ? cover.replace(/^http:/, 'https:') : null,
 		pages: e.number_of_pages ?? null,
 		authors,
-		isbn
+		isbn,
+		subjects: (e.subjects ?? []).map((s) => s.name).slice(0, 40)
 	};
 }
 

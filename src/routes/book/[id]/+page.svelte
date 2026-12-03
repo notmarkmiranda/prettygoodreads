@@ -13,6 +13,7 @@
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
 	import BookMeta from '#lib/components/BookMeta.svelte';
+	import TagSuggestions from '#lib/components/TagSuggestions.svelte';
 	import ReadsList from '#lib/components/ReadsList.svelte';
 	import RecommendPanel from '#lib/components/RecommendPanel.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
@@ -184,6 +185,8 @@
 	const markReady = () => run(() => updateBook(id, { hold_status: 'ready', hold_position: null }));
 
 	let findingCover = $state(false);
+	// The result picked in Find cover, for tag suggestions from its subjects.
+	let pickedSource = $state<BookResult | null>(null);
 
 	// Attach the picked cover and fill in details the book is missing.
 	// Existing values are never overwritten: total_pages drives pages-read stats,
@@ -191,6 +194,7 @@
 	const pickCover = (r: BookResult) =>
 		run(async () => {
 			await updateBook(id, coverPatch(book!, r));
+			pickedSource = r;
 			findingCover = false;
 		});
 
@@ -231,6 +235,7 @@
 				</div>
 			</header>
 			<BookMeta {book} />
+			<TagSuggestions {book} source={pickedSource} onadded={load} />
 			<ReadsList {book} {reads} />
 			<RecommendPanel {book} />
 
@@ -320,6 +325,7 @@
 			</div>
 		</header>
 		<BookMeta {book} />
+		<TagSuggestions {book} source={pickedSource} onadded={load} />
 		<ReadsList {book} {reads} />
 		<RecommendPanel {book} />
 
