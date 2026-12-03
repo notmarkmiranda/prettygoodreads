@@ -426,3 +426,94 @@ export async function deletePrompt(id: string): Promise<void> {
 	assertWritable();
 	check(await db().from('challenge_prompts').delete().eq('id', id));
 }
+
+// ---------------------------------------------------------------------------
+// Recommendations: a snapshot of a book behind a random code (see migration
+// 20261209000000). Others read it only through get_recommendation(code).
+
+export interface Recommendation {
+	code: string;
+	from_name: string;
+	note: string | null;
+	title: string;
+	author: string | null;
+	cover_url: string | null;
+	total_pages: number | null;
+	isbn: string | null;
+	open_library_id: string | null;
+	tags: string[];
+	/** You sent it. */
+	is_mine: boolean;
+	/** Your copy, if you already added it from this link. */
+	added_book_id: string | null;
+}
+
+/** 22 random URL-safe characters (128 bits). */
+export function newRecommendationCode(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return btoa(String.fromCharCode(...bytes))
+		.replace(/\+/g, '-')
+		.replace(/\//g, '_')
+		.replace(/=+$/, '');
+}
+
+export async function createRecommendation(
+	book: Book,
+	fromName: string,
+	note: string | null
+): Promise<string> {
+	assertWritable();
+	const code = newRecommendationCode();
+	check(
+		await db()
+			.from('recommendations')
+			.insert({
+				code,
+				from_name: fromName,
+				note: note?.trim() || null,
+				title: book.title,
+				author: book.author,
+				cover_url: book.cover_url,
+				total_pages: book.total_pages,
+				isbn: book.isbn,
+				open_library_id: book.open_library_id,
+				tags: book.tags,
+				source_book_id: book.id
+			})
+	);
+	return code;
+}
+
+export async function getRecommendation(code: string): Promise<Recommendation | null> {
+	const rows = check(await db().rpc('get_recommendation', { p_code: code })) as Record<
+		string,
+		unknown
+	>[];
+	const r = rows[0];
+	if (!r) return null;
+	return {
+		...(r as unknown as Recommendation),
+		total_pages: n(r.total_pages),
+		tags: Array.isArray(r.tags) ? (r.tags as string[]) : []
+	};
+}
+
+/** After adding the book to your library: record it so the sender sees it. */
+export async function recordRecommendationAdd(code: string, bookId: string): Promise<void> {
+	assertWritable();
+	const { error } = await db().rpc('add_recommendation', { p_code: code, p_book: bookId });
+	if (error) throw new Error(error.message);
+}
+
+/** Who added your recommendations of this book, oldest first (names only). */
+export async function listRecommendationAdds(bookId: string): Promise<string[]> {
+	const { data, error } = await db()
+		.from('recommendations')
+		.select('recommendation_adds(adder_name, created_at)')
+		.eq('source_book_id', bookId);
+	if (error) return [];
+	const adds = (data as { recommendation_adds: { adder_name: string; created_at: string }[] }[])
+		.flatMap((r) => r.recommendation_adds ?? [])
+		.sort((a, b) => a.created_at.localeCompare(b.created_at));
+	return [...new Set(adds.map((a) => a.adder_name))];
+}

@@ -14,6 +14,7 @@
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
 	import BookMeta from '#lib/components/BookMeta.svelte';
 	import ReadsList from '#lib/components/ReadsList.svelte';
+	import RecommendPanel from '#lib/components/RecommendPanel.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
 	import { holdLabel } from '#lib/holds.ts';
 	import { settings } from '#lib/settings.svelte.ts';
@@ -231,6 +232,7 @@
 			</header>
 			<BookMeta {book} />
 			<ReadsList {book} {reads} />
+			<RecommendPanel {book} />
 
 			{#if !book.cover_url || !book.author}
 				{#if findingCover}
@@ -319,6 +321,7 @@
 		</header>
 		<BookMeta {book} />
 		<ReadsList {book} {reads} />
+		<RecommendPanel {book} />
 
 		{#if !book.cover_url || !book.author}
 			{#if findingCover}

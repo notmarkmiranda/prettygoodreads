@@ -6,6 +6,8 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { settings, loadSettings, saveSettings } from '#lib/settings.svelte.ts';
 	import { auth, signOut } from '#lib/auth.svelte.ts';
+	import Input from '@lostgradient/cinder/input';
+	import { cleanName, nameFromEmail } from '#lib/names.ts';
 	import { version } from '$app/env';
 
 	let error = $state('');
@@ -17,7 +19,11 @@
 			})
 		: version;
 	let saved = $state('');
-	loadSettings();
+	// Your name on recommendations; starts from your email until you set it.
+	let nameDraft = $state('');
+	loadSettings().then(
+		() => (nameDraft = settings.display_name ?? nameFromEmail(auth.session?.user.email))
+	);
 
 	async function save(patch: Parameters<typeof saveSettings>[0], what: string) {
 		error = '';
@@ -36,6 +42,33 @@
 {#if !settings.loaded}
 	<Spinner label="Loading settings" />
 {:else}
+	<section>
+		<h2>Your name</h2>
+		<form
+			class="name"
+			onsubmit={(e) => {
+				e.preventDefault();
+				const display_name = cleanName(nameDraft);
+				if (display_name) save({ display_name }, `Your name is now ${display_name}.`);
+			}}
+		>
+			<Input
+				id="display-name"
+				label="Shown on books you recommend"
+				description="People you send a book to see “Recommended by” this name."
+				maxlength={60}
+				bind:value={nameDraft}
+			/>
+			<Button
+				type="submit"
+				size="sm"
+				variant="secondary"
+				label="Save name"
+				disabled={!cleanName(nameDraft) || cleanName(nameDraft) === settings.display_name}
+			/>
+		</form>
+	</section>
+
 	<section>
 		<h2>Library holds</h2>
 		<Toggle
@@ -151,6 +184,15 @@
 	.viewed {
 		margin-top: 0.5rem;
 		font-size: var(--cinder-text-sm);
+	}
+	.name {
+		display: grid;
+		gap: 0.5rem;
+		justify-items: start;
+	}
+	.name :global(.cinder-input),
+	.name :global(.cinder-form-field) {
+		width: 100%;
 	}
 	.version {
 		font-size: var(--cinder-text-xs);

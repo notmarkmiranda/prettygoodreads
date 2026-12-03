@@ -11,12 +11,15 @@ export interface Settings {
 	loan_days: number;
 	/** Lets the app admin open a read-only View as of your library. */
 	allow_admin_view: boolean;
+	/** Your name on recommendations you send ("Recommended by Mark"). */
+	display_name: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
 	library_holds: false,
 	loan_days: 21,
-	allow_admin_view: false
+	allow_admin_view: false,
+	display_name: null
 };
 
 export const settings = $state<
@@ -42,7 +45,7 @@ export function loadSettings(): Promise<void> {
 		const [{ data, error }, admin] = await Promise.all([
 			db()
 				.from('settings')
-				.select('library_holds, loan_days, allow_admin_view, admin_viewed_at')
+				.select('library_holds, loan_days, allow_admin_view, admin_viewed_at, display_name')
 				.maybeSingle(),
 			db().from('admins').select('user_id').maybeSingle()
 		]);
@@ -50,6 +53,7 @@ export function loadSettings(): Promise<void> {
 			settings.library_holds = !!data.library_holds;
 			settings.loan_days = Number(data.loan_days) || DEFAULT_SETTINGS.loan_days;
 			settings.allow_admin_view = !!data.allow_admin_view;
+			settings.display_name = (data.display_name as string | null) ?? null;
 			settings.admin_viewed_at = (data.admin_viewed_at as string | null) ?? null;
 		} else if (!error && !data) {
 			await db()
@@ -91,5 +95,6 @@ export function applyViewedSettings(s: { library_holds: boolean; loan_days: numb
 const pick = (s: Settings): Settings => ({
 	library_holds: s.library_holds,
 	loan_days: s.loan_days,
-	allow_admin_view: s.allow_admin_view
+	allow_admin_view: s.allow_admin_view,
+	display_name: s.display_name
 });
