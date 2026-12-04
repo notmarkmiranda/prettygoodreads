@@ -108,6 +108,8 @@
 	let pickedIsbn: string | null = null;
 	// The picked result, for tag suggestions from its subjects.
 	let picked = $state<BookResult | null>(null);
+	// The details as currently edited, in whichever form is showing.
+	const shown = $derived(dest === 'reading' ? form : upForm);
 
 	function open(fields: Partial<BookFormValue> = {}) {
 		pickedIsbn = null;
@@ -176,13 +178,25 @@
 	}
 </script>
 
+{#if form && upForm}
+	<div class="back">
+		<Button variant="ghost" size="sm" label="← Back to search" onclick={() => (form = null)} />
+	</div>
+{/if}
 <h1 class="page-title">Add a book</h1>
 
 {#if form && upForm}
-	<div class="picked">
-		{#if form.cover_url}<img class="cover" src={form.cover_url} alt="" />{/if}
-		<Button variant="ghost" size="sm" label="← Back to search" onclick={() => (form = null)} />
-	</div>
+	{#if picked}
+		<!-- The book you picked from search; edit the details below. -->
+		<div class="picked">
+			{#if shown?.cover_url}<img class="cover" src={shown.cover_url} alt="" />{/if}
+			<div class="picked-info">
+				<strong>{shown?.title || picked.title}</strong>
+				{#if shown?.author}<span class="muted">{shown.author}</span>{/if}
+				{#if picked.pages}<span class="muted small">{picked.pages} pages</span>{/if}
+			</div>
+		</div>
+	{/if}
 	<div class="dest">
 		<SegmentedControl id="dest" label="Add to" selectionMode="single" bind:value={dest} fullWidth>
 			<Segment value="reading">Start reading</Segment>
@@ -287,10 +301,21 @@
 	.dest {
 		margin-bottom: 1rem;
 	}
+	.back {
+		margin: 0 0 0.25rem -12px; /* line the text up with the page edge */
+	}
 	.picked {
 		display: flex;
-		gap: 0.75rem;
+		gap: 0.875rem;
 		align-items: center;
-		margin-bottom: 1rem;
+		margin-bottom: 1.25rem;
+	}
+	.picked-info {
+		display: grid;
+		gap: 0.125rem;
+		min-width: 0;
+	}
+	.picked-info .small {
+		font-size: var(--cinder-text-sm);
 	}
 </style>
