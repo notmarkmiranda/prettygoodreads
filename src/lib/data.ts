@@ -1,5 +1,5 @@
 import { db } from './supabase';
-import { assertWritable, readFrom } from './viewAs.svelte.ts';
+import { assertWritable, readFrom, viewing } from './viewAs.svelte.ts';
 import { fetchAll } from './paging.ts';
 import { localToday, type BookGoal, type DayProgress, type ISODate } from './progress';
 import type { HoldFields } from './holds';
@@ -129,8 +129,21 @@ export async function listBooks(): Promise<Book[]> {
 	return rows.map(toBook);
 }
 
+/** Thrown when a book or challenge isn't in the library being shown. */
+export class NotFoundError extends Error {
+	constructor(what: 'book' | 'challenge') {
+		const whose = viewing() ? `${viewing()!.email}'s` : 'your';
+		super(
+			`This ${what} isn't in ${whose} library. It may have been deleted, or it belongs to someone else.`
+		);
+		this.name = 'NotFoundError';
+	}
+}
+
 export async function getBook(id: string): Promise<Book> {
-	return toBook(check(await readFrom('books').eq('id', id).single()));
+	const row = check(await readFrom('books').eq('id', id).maybeSingle());
+	if (!row) throw new NotFoundError('book');
+	return toBook(row);
 }
 
 /**
@@ -362,7 +375,9 @@ export async function listChallenges(): Promise<Challenge[]> {
 }
 
 export async function getChallenge(id: string): Promise<Challenge> {
-	return toChallenge(check(await readFrom('challenges').eq('id', id).single()));
+	const row = check(await readFrom('challenges').eq('id', id).maybeSingle());
+	if (!row) throw new NotFoundError('challenge');
+	return toChallenge(row);
 }
 
 export async function listPrompts(challengeId?: string): Promise<Prompt[]> {

@@ -36,7 +36,8 @@
 		unstartBook,
 		type Book,
 		type Log,
-		type ProgressRow
+		type ProgressRow,
+		NotFoundError
 	} from '#lib/data.ts';
 	import { summarize, localToday, daysBetween } from '#lib/progress.ts';
 	import { formatDate, pct, plural } from '#lib/format.ts';
@@ -57,6 +58,7 @@
 	let confirmDeleteLog = $state<Log | null>(null);
 	let confirmDeleteBook = $state(false);
 	let confirmUnstart = $state(false);
+	let notFound = $state('');
 	let editingUpNext = $state<UpNextFormValue | null>(null);
 
 	async function load() {
@@ -64,7 +66,8 @@
 			[book, logs, days] = await Promise.all([getBook(id), listLogs(id), listProgress([id])]);
 			reads = await listReads(book);
 		} catch (e) {
-			error = (e as Error).message;
+			if (e instanceof NotFoundError) notFound = e.message;
+			else error = (e as Error).message;
 		}
 	}
 	load();
@@ -209,7 +212,9 @@
 
 <a class="back" href={backHref}>← Back</a>
 
-{#if !book && !error}
+{#if notFound}
+	<Alert variant="info" heading="Book not found">{notFound}</Alert>
+{:else if !book && !error}
 	<Spinner label="Loading" />
 {:else if book && s}
 	{#if book.status === 'up_next'}
