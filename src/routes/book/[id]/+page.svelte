@@ -8,6 +8,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
 	import { afterNavigate, goto } from '$app/navigation';
+	import { viewing } from '#lib/viewAs.svelte.ts';
 	import { offerUndo, undo } from '#lib/undo.svelte.ts';
 	import { page } from '$app/state';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
@@ -37,7 +38,8 @@
 		type Book,
 		type Log,
 		type ProgressRow,
-		NotFoundError
+		NotFoundError,
+		shareCodeForBook
 	} from '#lib/data.ts';
 	import { summarize, localToday, daysBetween } from '#lib/progress.ts';
 	import { formatDate, pct, plural } from '#lib/format.ts';
@@ -66,8 +68,12 @@
 			[book, logs, days] = await Promise.all([getBook(id), listLogs(id), listProgress([id])]);
 			reads = await listReads(book);
 		} catch (e) {
-			if (e instanceof NotFoundError) notFound = e.message;
-			else error = (e as Error).message;
+			if (e instanceof NotFoundError) {
+				// Someone else's book link: open it as a recommendation to add.
+				const code = viewing() ? null : await shareCodeForBook(id).catch(() => null);
+				if (code) return goto(`/r/${code}`, { replaceState: true });
+				notFound = e.message;
+			} else error = (e as Error).message;
 		}
 	}
 	load();
