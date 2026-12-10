@@ -499,6 +499,17 @@ export async function createRecommendation(
 	return code;
 }
 
+/**
+ * For someone else's book link: a recommendation code for that book (made in
+ * its owner's name if needed), so the link opens the "add to your library"
+ * page. Null for a missing book or your own.
+ */
+export async function shareCodeForBook(bookId: string): Promise<string | null> {
+	const { data, error } = await db().rpc('share_code_for_book', { p_book: bookId });
+	if (error) throw new Error(error.message);
+	return (data as string | null) ?? null;
+}
+
 /** Your newest recommendation of this book, so sharing it again reuses the link. */
 export async function latestRecommendation(
 	bookId: string
