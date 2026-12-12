@@ -40,13 +40,16 @@
 	let { value = $bindable(), submitLabel, busy = false, source = null, onsubmit }: Props = $props();
 
 	// Goal picker: quick day counts, a custom date, a pace, or none.
+	// "N days" counts the start day: N days means finishing on start + N - 1.
 	const QUICK_DAYS = [14, 20, 21];
 	type GoalChoice = 'days' | 'date' | 'pace' | 'none';
 
 	function initialChoice(): GoalChoice {
 		if (value.goal_type === 'pace') return 'pace';
 		if (value.goal_type === 'date' && value.goal_date) {
-			return QUICK_DAYS.includes(daysBetween(value.started_on, value.goal_date)) ? 'days' : 'date';
+			return QUICK_DAYS.includes(daysBetween(value.started_on, value.goal_date) + 1)
+				? 'days'
+				: 'date';
 		}
 		return 'none';
 	}
@@ -54,7 +57,7 @@
 	let choice = $state<GoalChoice>(initialChoice());
 	let days = $state(
 		value.goal_type === 'date' && value.goal_date
-			? daysBetween(value.started_on, value.goal_date)
+			? daysBetween(value.started_on, value.goal_date) + 1
 			: 20
 	);
 	let error = $state('');
@@ -63,10 +66,10 @@
 	$effect(() => {
 		if (choice === 'days') {
 			value.goal_type = 'date';
-			value.goal_date = addDays(value.started_on, days);
+			value.goal_date = addDays(value.started_on, days - 1);
 		} else if (choice === 'date') {
 			value.goal_type = 'date';
-			value.goal_date ??= addDays(value.started_on, 20);
+			value.goal_date ??= addDays(value.started_on, 19);
 		} else if (choice === 'pace') {
 			value.goal_type = 'pace';
 			value.goal_pace ??= 5;
@@ -81,8 +84,8 @@
 		if (!value.title.trim()) return (error = 'Add a title.');
 		if (value.start_percent < 0 || value.start_percent > 100)
 			return (error = 'Starting percent must be 0–100.');
-		if (value.goal_type === 'date' && (!value.goal_date || value.goal_date <= value.started_on))
-			return (error = 'The goal date must be after the start date.');
+		if (value.goal_type === 'date' && (!value.goal_date || value.goal_date < value.started_on))
+			return (error = "The goal date can't be before the start date.");
 		if (value.goal_type === 'pace' && !(value.goal_pace && value.goal_pace > 0))
 			return (error = 'Set a pace above 0.');
 		if (value.track_by === 'pages' && !(value.total_pages && value.total_pages > 0))

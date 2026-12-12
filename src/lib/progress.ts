@@ -70,13 +70,17 @@ export function percentBefore(
 	return currentPercent(book, earlier);
 }
 
-/** Where the goal says you should be today. Null when there's no goal. */
+/**
+ * Where the goal says you should be at the start of today. Null without a goal.
+ * A date goal's days run from started_on through goal_date, both included:
+ * you can still read on the goal date.
+ */
 export function expectedPercent(book: BookGoal, today: ISODate): number | null {
 	const start = book.start_percent;
 	const elapsed = Math.max(daysBetween(book.started_on, today), 0);
 
 	if (book.goal_type === 'date' && book.goal_date) {
-		const total = daysBetween(book.started_on, book.goal_date);
+		const total = daysBetween(book.started_on, book.goal_date) + 1;
 		if (total <= 0) return 100;
 		return Math.min(start + ((100 - start) * elapsed) / total, 100);
 	}
@@ -94,14 +98,21 @@ export function goalStatus(current: number, expected: number | null): GoalStatus
 	return 'on-track';
 }
 
-/** "Need X%/day to finish by goal_date". Null without a date goal. */
+/**
+ * "Need X%/day to finish by goal_date", reading through the goal date.
+ * `countToday`: today is still ahead of you (nothing logged yet today), so it
+ * counts as a reading day; once you've logged today, the days left start
+ * tomorrow. Null without a date goal.
+ */
 export function requiredPace(
 	current: number,
 	goalDate: ISODate | null,
-	today: ISODate
+	today: ISODate,
+	countToday = true
 ): number | null {
 	if (!goalDate) return null;
-	return Math.max(100 - current, 0) / Math.max(daysBetween(today, goalDate), 1);
+	const days = daysBetween(today, goalDate) + (countToday ? 1 : 0);
+	return Math.max(100 - current, 0) / Math.max(days, 1);
 }
 
 /**
@@ -119,14 +130,19 @@ export function averagePace(days: DayProgress[]): number | null {
 	return all > 0 ? all : null;
 }
 
+/**
+ * When you'd finish at `pace` %/day. `countToday`: nothing logged yet today, so
+ * today's reading still counts (finish = today after one day's reading).
+ */
 export function estimatedFinish(
 	current: number,
 	pace: number | null,
-	today: ISODate
+	today: ISODate,
+	countToday = false
 ): ISODate | null {
 	if (current >= 100) return today;
 	if (!pace || pace <= 0) return null;
-	return addDays(today, Math.ceil((100 - current) / pace));
+	return addDays(today, Math.ceil((100 - current) / pace) - (countToday ? 1 : 0));
 }
 
 export interface TodayTarget {
@@ -205,12 +221,14 @@ export function summarize(book: BookGoal, days: DayProgress[], today: ISODate) {
 	const current = currentPercent(book, days);
 	const expected = expectedPercent(book, today);
 	const pace = averagePace(days);
-	const estFinish = estimatedFinish(current, pace, today);
+	const loggedToday = days.some((d) => d.logged_on === today);
+	const estFinish = estimatedFinish(current, pace, today, !loggedToday);
 	return {
 		current,
 		expected,
 		status: goalStatus(current, expected),
-		requiredPace: book.goal_type === 'date' ? requiredPace(current, book.goal_date, today) : null,
+		requiredPace:
+			book.goal_type === 'date' ? requiredPace(current, book.goal_date, today, !loggedToday) : null,
 		averagePace: pace,
 		estFinish,
 		today: todayIndicator(book, days, today),

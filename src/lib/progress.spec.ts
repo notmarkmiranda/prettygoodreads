@@ -23,7 +23,7 @@ const dateGoal: BookGoal = {
 	start_percent: 0,
 	started_on: '2026-11-01',
 	goal_type: 'date',
-	goal_date: '2026-11-21', // 20-day goal
+	goal_date: '2026-11-20', // 20-day goal: Nov 1 through Nov 20
 	goal_pace: null,
 	due_date: null
 };
@@ -84,7 +84,15 @@ describe('goalStatus (±3 tolerance)', () => {
 
 describe('requiredPace', () => {
 	it('spreads the remainder over the days left', () => {
-		expect(requiredPace(50, '2026-11-21', '2026-11-11')).toBe(5);
+		// Nov 11 through Nov 20: 10 reading days, today included.
+		expect(requiredPace(50, '2026-11-20', '2026-11-11')).toBe(5);
+		// Already logged today: 9 days left, from tomorrow.
+		expect(requiredPace(55, '2026-11-20', '2026-11-11', false)).toBe(5);
+	});
+
+	it('counts the goal date as a reading day', () => {
+		// Dec 12 at 90%, goal Dec 13: today and tomorrow → 5%/day, not 10.
+		expect(requiredPace(90, '2026-12-13', '2026-12-12')).toBe(5);
 	});
 
 	it('uses at least one day on or past the goal date', () => {
@@ -120,6 +128,13 @@ describe('averagePace and estimatedFinish', () => {
 		expect(estimatedFinish(60, 5, '2026-11-10')).toBe('2026-11-18');
 		expect(estimatedFinish(61, 5, '2026-11-10')).toBe('2026-11-18');
 		expect(estimatedFinish(60, null, '2026-11-10')).toBeNull();
+	});
+
+	it('counts today when nothing is logged yet today', () => {
+		// 90% at ~5.3%/day: ~95% today, 100% tomorrow.
+		expect(estimatedFinish(90, 37 / 7, '2026-12-12', true)).toBe('2026-12-13');
+		expect(estimatedFinish(90, 10, '2026-12-12', true)).toBe('2026-12-12');
+		expect(estimatedFinish(90, 37 / 7, '2026-12-12')).toBe('2026-12-14');
 	});
 });
 
@@ -167,8 +182,30 @@ describe('summarize', () => {
 		const s = summarize({ ...dateGoal, due_date: '2026-11-22' }, days, '2026-11-11');
 		expect(currentPercent(dateGoal, days)).toBe(55);
 		expect(s.status).toBe('ahead');
-		expect(s.requiredPace).toBe(4.5);
+		expect(s.requiredPace).toBe(5); // 45% left over Nov 12–20
 		expect(s.dueWarning).toBe(false);
+	});
+});
+
+describe('summarize: the Flawless Consulting screenshot', () => {
+	// Started Nov 25, finish by Dec 13; 90% at the end of Dec 11; today is Dec 12.
+	const book: BookGoal = { ...dateGoal, started_on: '2026-11-25', goal_date: '2026-12-13' };
+	const pct = [10, 13, 16, 20, 28, 33, 40, 46, 49, 53, 60, 64, 70, 72, 80, 87, 90];
+	const days: DayProgress[] = pct.map((p, i) => ({
+		logged_on: addDays('2026-11-25', i),
+		percent: p,
+		delta: p - (pct[i - 1] ?? 0)
+	}));
+	const s = summarize(book, days, '2026-12-12');
+
+	it('needs 5%/day over today and the 13th', () => {
+		expect(s.requiredPace).toBe(5);
+		expect(s.todayTarget?.target).toBe(95);
+	});
+
+	it('estimates finishing on the 13th and is on track', () => {
+		expect(s.estFinish).toBe('2026-12-13');
+		expect(s.status).toBe('on-track');
 	});
 });
 

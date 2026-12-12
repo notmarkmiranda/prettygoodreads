@@ -130,7 +130,7 @@ describe('startReadingDefaults', () => {
 			started_on: today,
 			start_percent: 0,
 			goal_type: 'date',
-			goal_date: '2026-12-19',
+			goal_date: '2026-12-18', // 20 days counting today
 			goal_pace: null,
 			due_date: '2026-12-20',
 			hold_status: null,
@@ -152,7 +152,7 @@ describe('startReadingDefaults', () => {
 
 	it('keeps the goal before a shorter loan ends', () => {
 		const d = startReadingDefaults(book({ hold_status: 'ready' }), today, 14);
-		expect(d.goal_date).toBe('2026-12-12');
+		expect(d.goal_date).toBe('2026-12-11'); // a day before it's due
 		expect(d.due_date).toBe('2026-12-13');
 	});
 });

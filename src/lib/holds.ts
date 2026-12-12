@@ -125,7 +125,8 @@ export function startReadingDefaults(
 		started_on: today,
 		start_percent: 0,
 		goal_type: 'date' as const,
-		goal_date: addDays(today, Math.min(GOAL_DAYS, loanDays - 1)),
+		// GOAL_DAYS reading days counting today, finishing at least a day before it's due.
+		goal_date: addDays(today, Math.min(GOAL_DAYS - 1, loanDays - 2)),
 		goal_pace: null,
 		due_date: holdsOn && isHold(b) ? addDays(today, loanDays) : null,
 		hold_status: null,
