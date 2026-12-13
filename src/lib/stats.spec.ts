@@ -3,6 +3,7 @@ import { addDays } from './progress';
 import {
 	bestDay,
 	chartMonths,
+	chartSeries,
 	monthly,
 	perBook,
 	yearly,
@@ -252,5 +253,101 @@ describe('chartMonths', () => {
 
 	it('is empty with no history', () => {
 		expect(chartMonths([], '2026-12-15')).toEqual([]);
+	});
+});
+
+describe('chartSeries', () => {
+	const day = (logged_on: string, pages: number) => ({
+		book_id: 'b',
+		logged_on,
+		percent: 0,
+		delta: 0,
+		pages
+	});
+	const period = (p: string, pages: number) => ({
+		period: p,
+		booksFinished: 0,
+		pages,
+		daysLogged: 0,
+		days: null,
+		avgPagesPerDay: null
+	});
+
+	it('gives the last 7 days, today last, with a per-day average', () => {
+		const s = chartSeries(
+			'week',
+			[day('2026-12-13', 20), day('2026-12-13', 10), day('2026-12-07', 40), day('2026-12-06', 99)],
+			[],
+			[],
+			'2026-12-13'
+		);
+		expect(s.bars.map((b) => b.key)).toEqual([
+			'2026-12-07',
+			'2026-12-08',
+			'2026-12-09',
+			'2026-12-10',
+			'2026-12-11',
+			'2026-12-12',
+			'2026-12-13'
+		]);
+		expect(s.bars[6]).toMatchObject({ label: 'Sun', name: 'Sun, Dec 13', pages: 30 });
+		expect(s.total).toBe(70);
+		expect(s.average).toBe(10);
+		expect(s.unit).toBe('day');
+	});
+
+	it('labels every 7th day of the month view, ending on today', () => {
+		const s = chartSeries('month', [], [], [], '2026-12-13');
+		expect(s.bars).toHaveLength(30);
+		expect(s.bars.filter((b) => b.label).map((b) => b.label)).toEqual([
+			'Nov 15',
+			'Nov 22',
+			'Nov 29',
+			'Dec 6',
+			'Dec 13'
+		]);
+	});
+
+	it('gives up to 6 months, starting at your first month', () => {
+		const months = [period('2026-09', 600), period('2026-10', 649), period('2026-12', 300)];
+		const s = chartSeries('6m', [], months, [], '2026-12-13');
+		expect(s.bars.map((b) => [b.label, b.pages])).toEqual([
+			['Sep', 600],
+			['Oct', 649],
+			['Nov', 0],
+			['Dec', 300]
+		]);
+		expect(s.average).toBeCloseTo(1549 / 4);
+		const long = chartSeries('6m', [], [period('2025-01', 5)], [], '2026-02-10');
+		expect(long.bars.map((b) => b.label)).toEqual([
+			"Sep '25",
+			'Oct',
+			'Nov',
+			'Dec',
+			"Jan '26",
+			'Feb'
+		]);
+	});
+
+	it('switches All to years past 24 months', () => {
+		const months = [period('2018-03', 100), period('2026-12', 50)];
+		const years = [period('2018', 100), period('2026', 50)];
+		const s = chartSeries('all', [], months, years, '2026-12-13');
+		expect(s.unit).toBe('year');
+		expect(s.bars).toHaveLength(9);
+		expect(s.bars[0]).toMatchObject({ key: '2018', label: "'18", pages: 100 });
+		expect(s.bars[1].pages).toBe(0);
+	});
+
+	it('keeps months for All up to 24 months, labelling only the years past 12', () => {
+		const s = chartSeries('all', [], [period('2025-06', 10)], [], '2026-12-13');
+		expect(s.unit).toBe('month');
+		expect(s.bars).toHaveLength(19);
+		expect(s.bars.filter((b) => b.label).map((b) => b.label)).toEqual(["'25", "'26"]);
+		expect(s.bars[0].name).toBe('Jun 2025');
+	});
+
+	it('is empty with no data', () => {
+		expect(chartSeries('all', [], [], [], '2026-12-13')).toMatchObject({ bars: [], average: null });
 	});
 });
