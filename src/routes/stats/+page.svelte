@@ -1,14 +1,14 @@
 <script lang="ts">
 	import Table from '@lostgradient/cinder/table';
 	import StatisticGroup from '@lostgradient/cinder/statistic-group';
-	import BarChart from '@lostgradient/cinder/bar-chart';
+	import PagesChart from '#lib/components/PagesChart.svelte';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import Alert from '@lostgradient/cinder/alert';
 	import Button from '@lostgradient/cinder/button';
 	import { listBooks, listProgress, listAllLogs, type Book, type ProgressRow } from '#lib/data.ts';
 	import { toCsv, downloadCsv } from '#lib/export.ts';
-	import { monthly, yearly, bestDay, perBook, chartMonths } from '#lib/stats.ts';
+	import { monthly, yearly, bestDay, perBook, chartSeries, type ChartRange } from '#lib/stats.ts';
 	import { localToday } from '#lib/progress.ts';
 	import { formatDate, formatMonth, formatMonthShort, pct } from '#lib/format.ts';
 
@@ -52,10 +52,27 @@
 		days: years.reduce((s, y) => s + y.daysLogged, 0)
 	});
 
-	// Last 12 months for the chart (unique labels; the table below has every month).
-	// Last 6 months (from your first month of reading): 12 month labels don't fit the
-	// page column legibly. The table below lists every month.
-	const chartData = $derived(chartMonths(months, localToday(), 6));
+	// The chart's range, remembered on this device.
+	const RANGE_KEY = 'pgr-stats-range';
+	let range = $state<ChartRange>(
+		(() => {
+			try {
+				const v = localStorage.getItem(RANGE_KEY);
+				if (v === 'week' || v === 'month' || v === '6m' || v === 'all') return v;
+			} catch {
+				/* storage blocked: use the default */
+			}
+			return '6m';
+		})()
+	);
+	$effect(() => {
+		try {
+			localStorage.setItem(RANGE_KEY, range);
+		} catch {
+			/* not remembered this time */
+		}
+	});
+	const chartData = $derived(chartSeries(range, days, months, years, localToday()));
 	const rows = $derived(view === 'month' ? months : years);
 	const fmtNum = (n: number) => n.toLocaleString();
 </script>
@@ -81,17 +98,22 @@
 		/>
 	</StatisticGroup>
 
-	{#if chartData.some((m) => m.pages > 0)}
-		<section>
-			<BarChart
-				label={`Pages read, last ${chartData.length} ${chartData.length === 1 ? 'month' : 'months'}`}
-				data={chartData}
-				categoryKey="month"
-				series={[{ id: 'pages', label: 'Pages', valueKey: 'pages' }]}
-				legendPosition="none"
-				yAxis={{ tickCount: 2 }}
-				height={200}
-			/>
+	{#if months.length}
+		<section class="chart-section">
+			<SegmentedControl
+				id="chart-range"
+				label="Chart period"
+				labelVisible={false}
+				selectionMode="single"
+				bind:value={range}
+				fullWidth
+			>
+				<Segment value="week">Week</Segment>
+				<Segment value="month">Month</Segment>
+				<Segment value="6m">6 months</Segment>
+				<Segment value="all">All</Segment>
+			</SegmentedControl>
+			<PagesChart data={chartData} />
 		</section>
 	{/if}
 

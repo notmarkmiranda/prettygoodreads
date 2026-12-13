@@ -175,3 +175,106 @@ export function chartMonths(
 		return { month: showYear ? `${label} ${k.slice(2, 4)}` : label, pages: pages.get(k) ?? 0 };
 	});
 }
+
+/** The Stats chart's time ranges. */
+export type ChartRange = 'week' | 'month' | '6m' | 'all';
+
+export interface ChartBar {
+	key: string;
+	/** Axis label; empty where labels would crowd (only some bars are labelled). */
+	label: string;
+	/** Full name for the bar, shown when tapped: "Fri, Dec 12" or "Dec 2026". */
+	name: string;
+	pages: number;
+}
+
+export interface ChartSeries {
+	bars: ChartBar[];
+	/** What one bar covers, for "avg 23/day". */
+	unit: 'day' | 'month' | 'year';
+	total: number;
+	/** Mean pages per bar, empty bars included. Null with no bars. */
+	average: number | null;
+}
+
+const utc = (d: ISODate) => new Date(`${d}T00:00:00Z`);
+const fmtUtc = (opts: Intl.DateTimeFormatOptions) =>
+	new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' });
+
+function series(bars: ChartBar[], unit: ChartSeries['unit']): ChartSeries {
+	const total = bars.reduce((s, b) => s + b.pages, 0);
+	return { bars, unit, total, average: bars.length ? total / bars.length : null };
+}
+
+/**
+ * Bars for the Stats chart.
+ * - week / month: one bar per day for the last 7 / 30 days (logged pages).
+ * - 6m: one bar per month for the last 6 months, from your first month.
+ * - all: one bar per month since your first month; per year past 24 months.
+ * Month and year bars use the summary's totals, so they match the table below.
+ */
+export function chartSeries(
+	range: ChartRange,
+	days: StatsDay[],
+	months: PeriodStats[],
+	years: PeriodStats[],
+	today: ISODate
+): ChartSeries {
+	if (range === 'week' || range === 'month') {
+		const n = range === 'week' ? 7 : 30;
+		const byDate = new Map<string, number>();
+		for (const d of days) byDate.set(d.logged_on, (byDate.get(d.logged_on) ?? 0) + (d.pages ?? 0));
+		const weekday = fmtUtc({ weekday: 'short' });
+		const monthDay = fmtUtc({ month: 'short', day: 'numeric' });
+		const full = fmtUtc({ weekday: 'short', month: 'short', day: 'numeric' });
+		const bars: ChartBar[] = [];
+		for (let i = n - 1; i >= 0; i--) {
+			const date = utc(today);
+			date.setUTCDate(date.getUTCDate() - i);
+			const key = date.toISOString().slice(0, 10);
+			// Month: label every 7th day, counting back from today so today is labelled.
+			const label = n === 7 ? weekday.format(date) : i % 7 === 0 ? monthDay.format(date) : '';
+			bars.push({ key, label, name: full.format(date), pages: byDate.get(key) ?? 0 });
+		}
+		return series(bars, 'day');
+	}
+
+	if (months.length === 0) return series([], 'month');
+	const first = months.map((m) => m.period).sort()[0];
+	const thisMonth = today.slice(0, 7);
+	const keys: string[] = [];
+	const cursor = utc(`${thisMonth}-01`);
+	for (let i = 0; ; i++) {
+		const key = cursor.toISOString().slice(0, 7);
+		if (key < first || (range === '6m' && i === 6)) break;
+		keys.unshift(key);
+		cursor.setUTCMonth(cursor.getUTCMonth() - 1);
+	}
+
+	if (range === 'all' && keys.length > 24) {
+		const pages = new Map(years.map((y) => [y.period, y.pages]));
+		const bars: ChartBar[] = [];
+		for (let y = Number(first.slice(0, 4)); y <= Number(today.slice(0, 4)); y++) {
+			const k = String(y);
+			bars.push({ key: k, label: `'${k.slice(2)}`, name: k, pages: pages.get(k) ?? 0 });
+		}
+		return series(bars, 'year');
+	}
+
+	const pages = new Map(months.map((m) => [m.period, m.pages]));
+	const short = fmtUtc({ month: 'short' });
+	const long = fmtUtc({ month: 'short', year: 'numeric' });
+	const many = keys.length > 12;
+	const bars = keys.map((k, i) => {
+		const d = utc(`${k}-01`);
+		const isJan = k.endsWith('-01');
+		// Up to 12 bars: month names (with the year where it changes). More: years only.
+		const label = many
+			? isJan || i === 0
+				? `'${k.slice(2, 4)}`
+				: ''
+			: `${short.format(d)}${keys[0].slice(0, 4) !== keys[keys.length - 1].slice(0, 4) && (i === 0 || isJan) ? ` '${k.slice(2, 4)}` : ''}`;
+		return { key: k, label, name: long.format(d), pages: pages.get(k) ?? 0 };
+	});
+	return series(bars, 'month');
+}
