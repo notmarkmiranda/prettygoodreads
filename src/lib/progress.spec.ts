@@ -209,6 +209,25 @@ describe('summarize: the Flawless Consulting screenshot', () => {
 	});
 });
 
+describe('summarize: scheduled to start later', () => {
+	const later: BookGoal = { ...dateGoal, started_on: '2026-12-20', goal_date: '2027-01-08' };
+
+	it('has no targets or status until the start date, and plans the pace from it', () => {
+		const s = summarize(later, [], '2026-12-13');
+		expect(s.startsIn).toBe(7);
+		expect(s.status).toBeNull();
+		expect(s.todayTarget).toBeNull();
+		expect(s.estFinish).toBeNull();
+		expect(s.requiredPace).toBe(5); // 20 days, Dec 20 through Jan 8
+	});
+
+	it('is a normal book from the start date on', () => {
+		const s = summarize(later, [], '2026-12-20');
+		expect(s.startsIn).toBeNull();
+		expect(s.todayTarget?.target).toBe(5);
+	});
+});
+
 describe('todayTarget', () => {
 	// The screenshot case: pace goal 5%/day, started the day at 16%, logged 20%.
 	const flawless: BookGoal = { ...paceGoal, goal_pace: 5, started_on: '2026-11-25' };

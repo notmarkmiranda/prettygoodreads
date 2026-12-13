@@ -57,8 +57,9 @@
 		.catch(() => (queueSize = null));
 	// Where the new book goes: straight to reading, or onto the Up next shelf.
 	// /add?to=up-next (from the home shelf) preselects Up next.
+	// New books go to Up next unless you came here to start one now.
 	let dest = $state<'reading' | 'up_next'>(
-		page.url.searchParams.get('to') === 'up-next' ? 'up_next' : 'reading'
+		page.url.searchParams.get('to') === 'reading' ? 'reading' : 'up_next'
 	);
 
 	// Keep the shared fields in step when switching between the two forms.
@@ -199,14 +200,15 @@
 	{/if}
 	<div class="dest">
 		<SegmentedControl id="dest" label="Add to" selectionMode="single" bind:value={dest} fullWidth>
-			<Segment value="reading">Start reading</Segment>
 			<Segment value="up_next">Up next</Segment>
+			<Segment value="reading">Start reading</Segment>
 		</SegmentedControl>
 	</div>
 	{#if dest === 'reading'}
 		<BookForm
 			bind:value={form}
 			submitLabel="Start reading"
+			starting
 			{busy}
 			source={picked}
 			onsubmit={save}

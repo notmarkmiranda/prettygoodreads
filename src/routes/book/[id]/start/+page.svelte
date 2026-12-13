@@ -87,7 +87,7 @@
 			</p>
 		</div>
 	</header>
-	<BookForm bind:value={form} submitLabel="Start reading" {busy} onsubmit={start} />
+	<BookForm bind:value={form} submitLabel="Start reading" {busy} onsubmit={start} starting />
 {/if}
 
 {#if error}<Alert variant="danger">{error}</Alert>{/if}
