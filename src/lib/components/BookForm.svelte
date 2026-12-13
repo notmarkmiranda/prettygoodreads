@@ -25,7 +25,7 @@
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
 	import BookExtras from './BookExtras.svelte';
-	import { addDays, daysBetween, pageToPercent, percentToPage } from '#lib/progress.ts';
+	import { addDays, daysBetween, localToday, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate } from '#lib/format.ts';
 
 	interface Props {
@@ -35,9 +35,27 @@
 		/** The picked search result, for tag suggestions from its subjects. */
 		source?: { subjects?: string[]; categories?: string[] } | null;
 		onsubmit: (value: BookFormValue) => void;
+		/** Starting a book: offer Today / Tomorrow / In a week, and allow a later date. */
+		starting?: boolean;
 	}
 
-	let { value = $bindable(), submitLabel, busy = false, source = null, onsubmit }: Props = $props();
+	let {
+		value = $bindable(),
+		submitLabel,
+		busy = false,
+		source = null,
+		onsubmit,
+		starting = false
+	}: Props = $props();
+
+	const today = localToday();
+	const START_PICKS = [
+		{ label: 'Today', days: 0 },
+		{ label: 'Tomorrow', days: 1 },
+		{ label: 'In a week', days: 7 }
+	];
+	const later = $derived(starting && value.started_on > today);
+	const buttonLabel = $derived(later ? `Start on ${formatDate(value.started_on)}` : submitLabel);
 
 	// Goal picker: quick day counts, a custom date, a pace, or none.
 	// "N days" counts the start day: N days means finishing on start + N - 1.
@@ -154,7 +172,28 @@
 		{/if}
 	</div>
 
-	<DatePicker id="started" label="Started" bind:value={value.started_on} />
+	<DatePicker
+		id="started"
+		label={starting ? 'Start date' : 'Started'}
+		bind:value={value.started_on}
+	/>
+	{#if starting}
+		<div class="start-picks" aria-label="Quick start dates">
+			{#each START_PICKS as p (p.days)}
+				<Button
+					size="sm"
+					variant={value.started_on === addDays(today, p.days) ? 'primary' : 'secondary'}
+					label={p.label}
+					onclick={() => (value.started_on = addDays(today, p.days))}
+				/>
+			{/each}
+		</div>
+		{#if later}
+			<p class="muted start-note">
+				It shows on Home as scheduled until then, and its goal starts that day.
+			</p>
+		{/if}
+	{/if}
 
 	<fieldset>
 		<SegmentedControl id="goal" label="Goal" selectionMode="single" bind:value={choice} fullWidth>
@@ -210,10 +249,20 @@
 
 	{#if error}<Alert variant="danger">{error}</Alert>{/if}
 
-	<Button type="submit" variant="primary" size="lg" fullWidth loading={busy} label={submitLabel} />
+	<Button type="submit" variant="primary" size="lg" fullWidth loading={busy} label={buttonLabel} />
 </form>
 
 <style>
+	.start-picks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: -0.5rem;
+	}
+	.start-note {
+		margin: -0.5rem 0 0;
+		font-size: var(--cinder-text-sm);
+	}
 	.book-form {
 		display: grid;
 		gap: 1rem;

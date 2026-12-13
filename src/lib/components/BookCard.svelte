@@ -7,7 +7,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import NumberInput from '@lostgradient/cinder/number-input';
 	import { tick } from 'svelte';
-	import { addLog, deleteLog, type Book, type ProgressRow } from '#lib/data.ts';
+	import { addLog, deleteLog, updateBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import {
 		summarize,
 		localToday,
@@ -88,6 +88,24 @@
 		}
 	}
 
+	// Scheduled for a later day: start it now instead. A date goal keeps its date.
+	async function startToday() {
+		if (finishing) return;
+		finishing = true;
+		finishError = '';
+		try {
+			await updateBook(book.id, { started_on: today });
+			await onlogged?.();
+		} catch (err) {
+			finishError = (err as Error).message;
+		} finally {
+			finishing = false;
+		}
+	}
+	const startsText = $derived(
+		s.startsIn === null ? '' : s.startsIn === 1 ? 'tomorrow' : `in ${s.startsIn} days`
+	);
+
 	const STATUS: Record<GoalStatus, { label: string; variant: 'success' | 'info' | 'warning' }> = {
 		ahead: { label: 'Ahead', variant: 'success' },
 		'on-track': { label: 'On track', variant: 'info' },
@@ -118,6 +136,7 @@
 			{#if book.author}<span class="muted">{book.author}</span>{/if}
 			{#if byPages}<span class="muted">Page {currentPage} of {total}</span>{/if}
 			<div class="meta">
+				{#if s.startsIn !== null}<Badge variant="neutral">Scheduled</Badge>{/if}
 				{#if s.status}<Badge variant={STATUS[s.status].variant}>
 						{STATUS[s.status].label}
 					</Badge>{/if}
@@ -126,7 +145,13 @@
 		<strong class="percent">{pct(s.current)}</strong>
 	</div>
 
-	<Progress value={s.current} max={100} ariaLabel={`${book.title} progress`} />
+	{#if s.startsIn !== null}
+		<p class="starts">
+			Starts <strong>{formatDate(book.started_on)}</strong> · {startsText}
+		</p>
+	{:else}
+		<Progress value={s.current} max={100} ariaLabel={`${book.title} progress`} />
+	{/if}
 
 	{#if t}
 		<p class={`target ${t.reached ? 'hit' : t.loggedToday ? 'short' : 'open'}`}>
@@ -151,15 +176,18 @@
 	<ul class="facts">
 		{#if s.requiredPace !== null && book.goal_date}
 			<li>
-				Need <strong>{pct(s.requiredPace, 1)}/day</strong> to finish by {formatDate(book.goal_date)}
+				{s.startsIn !== null ? 'Plan' : 'Need'} <strong>{pct(s.requiredPace, 1)}/day</strong> to
+				finish by {formatDate(book.goal_date)}
 			</li>
 		{:else if book.goal_type === 'pace' && book.goal_pace}
 			<li>Goal pace {pct(book.goal_pace, 1)}/day</li>
 		{/if}
-		<li>
-			{#if s.estFinish}Estimated finish {formatDate(s.estFinish)}{:else}Log a few days to see an
-				estimated finish{/if}
-		</li>
+		{#if s.startsIn === null}
+			<li>
+				{#if s.estFinish}Estimated finish {formatDate(s.estFinish)}{:else}Log a few days to see an
+					estimated finish{/if}
+			</li>
+		{/if}
 	</ul>
 
 	{#if s.dueWarning}<Alert variant="warning">{dueText}</Alert>{/if}
@@ -225,14 +253,25 @@
 			</form>
 		{:else}
 			<div class="card-actions">
-				<Button variant="primary" size="lg" label="Log progress" onclick={openLog} />
-				<Button
-					variant="secondary"
-					size="lg"
-					label="Mark finished"
-					loading={finishing}
-					onclick={markFinished}
-				/>
+				{#if s.startsIn !== null}
+					<Button
+						variant="secondary"
+						size="lg"
+						label="Start today"
+						loading={finishing}
+						onclick={startToday}
+					/>
+					<Button variant="ghost" size="lg" href={`/book/${book.id}`} label="Edit" />
+				{:else}
+					<Button variant="primary" size="lg" label="Log progress" onclick={openLog} />
+					<Button
+						variant="secondary"
+						size="lg"
+						label="Mark finished"
+						loading={finishing}
+						onclick={markFinished}
+					/>
+				{/if}
 			</div>
 			{#if finishError}<Alert variant="danger">{finishError}</Alert>{/if}
 		{/if}
@@ -244,6 +283,13 @@
 	:global(.book-card .cinder-card__body) {
 		display: grid;
 		gap: 0.875rem;
+	}
+	.starts {
+		margin: 0;
+		color: var(--cinder-text-muted);
+	}
+	.starts strong {
+		color: var(--cinder-text-default);
 	}
 	.top {
 		display: flex;

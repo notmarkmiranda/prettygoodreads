@@ -9,6 +9,7 @@
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { undo } from '#lib/undo.svelte.ts';
+	import { localToday } from '#lib/progress.ts';
 
 	let books = $state<Book[] | null>(null);
 	let progress = $state(new Map<string, ProgressRow[]>());
@@ -35,7 +36,16 @@
 		}
 	});
 
-	const reading = $derived(books?.filter((b) => b.status === 'reading') ?? []);
+	// Books you're reading now first; ones scheduled to start later after them, soonest first.
+	const reading = $derived.by(() => {
+		const all = books?.filter((b) => b.status === 'reading') ?? [];
+		const today = localToday();
+		const later = (b: Book) => b.started_on > today;
+		return [
+			...all.filter((b) => !later(b)),
+			...all.filter(later).sort((a, b) => a.started_on.localeCompare(b.started_on))
+		];
+	});
 	const upNext = $derived(books?.filter((b) => b.status === 'up_next') ?? []);
 	const finished = $derived(
 		(books ?? [])
@@ -68,7 +78,9 @@
 				: 'Add a book to start tracking.'}
 			kind="first-use"
 		>
-			<span class="write-only"><Button href="/add" variant="primary" label="Add a book" /></span>
+			<span class="write-only">
+				<Button href="/add?to=reading" variant="primary" label="Add a book" />
+			</span>
 		</EmptyState>
 	{:else}
 		<div class="cards">

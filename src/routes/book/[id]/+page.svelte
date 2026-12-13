@@ -380,17 +380,21 @@
 
 		<dl class="facts">
 			<div>
-				<dt>Started</dt>
-				<dd>{formatDate(book.started_on)} at {pct(book.start_percent)}</dd>
+				<dt>{s?.startsIn != null ? 'Starts' : 'Started'}</dt>
+				<dd>
+					{formatDate(book.started_on)}{#if s?.startsIn != null}
+						({s.startsIn === 1 ? 'tomorrow' : `in ${s.startsIn} days`}){:else}
+						at {pct(book.start_percent)}{/if}
+				</dd>
 			</div>
 			{#if book.finished_on}<div>
 					<dt>Finished</dt>
 					<dd>{formatDate(book.finished_on)}</dd>
 				</div>{/if}
-			<div>
-				<dt>Days</dt>
-				<dd>{plural(daysTaken, 'day')}, {plural(days.length, 'day')} logged</dd>
-			</div>
+			{#if s?.startsIn == null}<div>
+					<dt>Days</dt>
+					<dd>{plural(daysTaken, 'day')}, {plural(days.length, 'day')} logged</dd>
+				</div>{/if}
 			<div>
 				<dt>Average</dt>
 				<dd>{pct(s.averagePace, 1)}/day</dd>

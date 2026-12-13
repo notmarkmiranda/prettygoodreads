@@ -219,6 +219,23 @@ export function dueWarning(
 /** Everything a home-screen card needs, computed in one place. */
 export function summarize(book: BookGoal, days: DayProgress[], today: ISODate) {
 	const current = currentPercent(book, days);
+	// Scheduled to start later: no targets or status yet; the date goal's pace is
+	// the plan from the start date.
+	if (book.started_on > today && days.length === 0) {
+		return {
+			current,
+			expected: null,
+			status: null,
+			requiredPace:
+				book.goal_type === 'date' ? requiredPace(current, book.goal_date, book.started_on) : null,
+			averagePace: null,
+			estFinish: null,
+			today: null,
+			todayTarget: null,
+			dueWarning: dueWarning(book.due_date, null, today),
+			startsIn: daysBetween(today, book.started_on) as number | null
+		};
+	}
 	const expected = expectedPercent(book, today);
 	const pace = averagePace(days);
 	const loggedToday = days.some((d) => d.logged_on === today);
@@ -233,7 +250,8 @@ export function summarize(book: BookGoal, days: DayProgress[], today: ISODate) {
 		estFinish,
 		today: todayIndicator(book, days, today),
 		todayTarget: todayTarget(book, days, today),
-		dueWarning: dueWarning(book.due_date, estFinish, today)
+		dueWarning: dueWarning(book.due_date, estFinish, today),
+		startsIn: null as number | null
 	};
 }
 
