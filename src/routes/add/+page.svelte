@@ -274,7 +274,7 @@
 							<strong>{r.title}</strong>
 							<span class="muted">{r.author ?? 'Unknown author'}</span>
 							<span class="muted">{r.pages ? `${r.pages} pages` : 'Page count unknown'}</span>
-							<RatingSummary counts={resultRatings.get(r.externalId)} />
+							<RatingSummary counts={resultRatings.get(r.externalId)} compact />
 						</span>
 					</button>
 				</li>
