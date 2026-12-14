@@ -14,6 +14,7 @@
 		recommenderCounts,
 		recommenderKey,
 		statusLine,
+		SECTION_LABELS,
 		matchesRating,
 		parseRatingFilter,
 		ratingFilterCounts,
@@ -267,7 +268,13 @@
 		</p>
 	{:else}
 		<ul class="list">
-			{#each shown.slice(0, limit) as book (book.id)}
+			{#each shown.slice(0, limit) as book, i (book.id)}
+				{#if filter === 'all' && !query.trim() && (i === 0 || shown[i - 1].status !== book.status)}
+					<li class="section">
+						<h2>{SECTION_LABELS[book.status]}</h2>
+						<span class="muted">{shown.filter((b) => b.status === book.status).length}</span>
+					</li>
+				{/if}
 				<li>
 					<a href={`/book/${book.id}`}>
 						{#if book.cover_url}
@@ -369,6 +376,23 @@
 	}
 	.list li {
 		border-bottom: 1px solid var(--cinder-border-faint);
+	}
+	.list li.section {
+		display: flex;
+		gap: 0.5rem;
+		align-items: baseline;
+		padding: 1.25rem 0 0.375rem;
+		border-bottom: 1px solid var(--cinder-border-muted);
+	}
+	.list li.section:first-child {
+		padding-top: 0.25rem;
+	}
+	.section h2 {
+		margin: 0;
+		font-size: var(--cinder-text-sm);
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 	}
 	/* The rating stack sits beside the link, not inside it. */
 	.list a {

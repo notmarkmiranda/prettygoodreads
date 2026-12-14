@@ -45,14 +45,14 @@ const books: B[] = [
 const ids = (bs: B[]) => bs.map((b) => b.id);
 
 describe('libraryList', () => {
-	it('All: reading, then Up next in priority order, then the rest newest first', () => {
+	it('All: grouped by status — reading, Up next in order, finished, then didn’t finish', () => {
 		expect(ids(libraryList(books, 'all', ''))).toEqual([
 			'Reading now',
 			'Up one',
 			'Up two',
 			'New finished',
-			'Soul of Discipline',
-			'Old finished'
+			'Old finished',
+			'Soul of Discipline'
 		]);
 	});
 	it('filters by status, finished newest first', () => {
