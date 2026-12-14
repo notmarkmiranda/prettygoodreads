@@ -10,6 +10,9 @@
 	import { formatDate } from '#lib/format.ts';
 	import { undo } from '#lib/undo.svelte.ts';
 	import { localToday } from '#lib/progress.ts';
+	import RatingPicker from '#lib/components/RatingPicker.svelte';
+	import { setRating } from '#lib/data.ts';
+	import type { Rating } from '#lib/ratings.ts';
 
 	let books = $state<Book[] | null>(null);
 	let progress = $state(new Map<string, ProgressRow[]>());
@@ -47,6 +50,18 @@
 		];
 	});
 	const upNext = $derived(books?.filter((b) => b.status === 'up_next') ?? []);
+	// Rate straight from the list; put it back if saving fails.
+	async function rateFinished(book: Book, r: Rating | null) {
+		const before = book.rating;
+		book.rating = r;
+		try {
+			await setRating(book.id, r);
+		} catch (e) {
+			book.rating = before;
+			error = (e as Error).message;
+		}
+	}
+
 	const finished = $derived(
 		(books ?? [])
 			.filter((b) => b.status === 'finished')
@@ -99,8 +114,13 @@
 		<ul class="finished">
 			{#each finished as book (book.id)}
 				<li>
-					<a href={`/book/${book.id}`}>{book.title}</a>
-					<span class="muted">{formatDate(book.finished_on)}</span>
+					<span class="fin-title">
+						<a href={`/book/${book.id}`}>{book.title}</a>
+						<span class="muted">{formatDate(book.finished_on)}</span>
+					</span>
+					<span class="write-only">
+						<RatingPicker compact value={book.rating} onchange={(r) => rateFinished(book, r)} />
+					</span>
 				</li>
 			{/each}
 		</ul>
@@ -147,9 +167,18 @@
 	.finished li {
 		display: flex;
 		justify-content: space-between;
+		align-items: center;
 		gap: 1rem;
 		padding: 0.75rem 0;
 		border-bottom: 1px solid var(--cinder-border-faint);
+	}
+	.finished li > .write-only {
+		flex-shrink: 0;
+	}
+	.fin-title {
+		display: grid;
+		gap: 0.125rem;
+		min-width: 0;
 	}
 	.finished a {
 		color: inherit;

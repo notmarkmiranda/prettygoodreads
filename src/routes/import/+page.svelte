@@ -3,13 +3,22 @@
 	import Alert from '@lostgradient/cinder/alert';
 	import Checkbox from '@lostgradient/cinder/checkbox';
 	import { goto } from '$app/navigation';
-	import { createBooks, deleteBooks, listBooks, setIsbns, type Book } from '#lib/data.ts';
+	import {
+		createBooks,
+		deleteBooks,
+		listBooks,
+		setIsbns,
+		setRatings,
+		clearRatings,
+		type Book
+	} from '#lib/data.ts';
 	import {
 		GoodreadsFormatError,
 		parseGoodreads,
 		planImport,
 		isbnBackfill,
 		isbnBackfillGap,
+		ratingBackfill,
 		toBookRow,
 		type GoodreadsBook,
 		type ImportStatus
@@ -30,6 +39,7 @@
 	let books = $state<GoodreadsBook[] | null>(null);
 	let existing = $state<Book[]>([]);
 	let fillIsbns = $state(true);
+	let fillRatings = $state(true);
 	let include = $state<Record<ImportStatus, boolean>>({
 		finished: true,
 		reading: true,
@@ -49,6 +59,10 @@
 	const backfill = $derived(books ? isbnBackfill(books, existing) : []);
 	const doBackfill = $derived(fillIsbns && backfill.length > 0);
 	const gap = $derived(books ? isbnBackfillGap(books, existing) : null);
+	// Books imported earlier, not rated in the app yet, that this export rates.
+	const rated = $derived(books ? ratingBackfill(books, existing) : []);
+	const doRatings = $derived(fillRatings && rated.length > 0);
+	const doUpdates = $derived(doBackfill || doRatings);
 	const plan = $derived(
 		basePlan && { ...basePlan, toImport: basePlan.toImport.filter((b) => !excluded.has(rowKey(b))) }
 	);
@@ -85,15 +99,18 @@
 	}
 
 	async function runImport() {
-		if (!plan || (plan.toImport.length === 0 && !doBackfill)) return;
+		if (!plan || (plan.toImport.length === 0 && !doUpdates)) return;
 		busy = true;
 		error = '';
 		try {
 			const filled = doBackfill ? await setIsbns(backfill) : 0;
+			const ratedCount = doRatings ? await setRatings(rated) : 0;
 			if (plan.toImport.length) {
 				const today = localToday();
 				const ids = await createBooks(plan.toImport.map((b) => toBookRow(b, today)));
-				const extra = filled ? `, added ISBNs to ${filled}` : '';
+				const extra =
+					(filled ? `, added ISBNs to ${filled}` : '') +
+					(ratedCount ? `, added ratings to ${ratedCount}` : '');
 				// Covers are found in the background; a failure here only delays that.
 				await requestMatching().catch(() => {});
 				offerUndo(
@@ -103,7 +120,13 @@
 				await goto('/');
 			} else {
 				await requestMatching().catch(() => {});
-				await goto(`/match?isbns=${filled}`);
+				if (filled) await goto(`/match?isbns=${filled}`);
+				else {
+					offerUndo(`Added ratings to ${ratedCount} ${ratedCount === 1 ? 'book' : 'books'}.`, () =>
+						clearRatings(rated.map((r) => r.id))
+					);
+					await goto('/library');
+				}
 			}
 		} catch (err) {
 			error = `Import failed: ${(err as Error).message}`;
@@ -207,6 +230,15 @@
 			/>
 		{/if}
 
+		{#if rated.length}
+			<Checkbox
+				id="fill-ratings"
+				label={`Add ratings to ${rated.length} ${rated.length === 1 ? 'book' : 'books'} you already imported`}
+				description="Goodreads stars become 👍 (4–5), 😐 (3) or 👎 (1–2). Ratings you set in the app are kept. Everyone sees rating totals, never who gave which."
+				bind:checked={fillRatings}
+			/>
+		{/if}
+
 		{#if plan.toImport.length === 0 && backfill.length === 0 && gap && gap.missingInFile > 0}
 			<Alert variant="info">
 				Your Goodreads export has no ISBNs for {gap.missingInFile} of the books you already imported (common
@@ -217,7 +249,8 @@
 
 		<p class="muted note">
 			Goodreads has no daily progress, so these books come in without logs. Finished books count
-			toward books finished, not pages or days. Ratings and reviews aren't imported.
+			toward books finished, not pages or days. Star ratings come in as 👍 / 😐 / 👎; reviews aren't
+			imported.
 		</p>
 
 		<Button
@@ -225,12 +258,16 @@
 			size="lg"
 			fullWidth
 			loading={busy}
-			disabled={plan.toImport.length === 0 && !doBackfill}
+			disabled={plan.toImport.length === 0 && !doUpdates}
 			label={plan.toImport.length
 				? `Import ${plan.toImport.length} ${plan.toImport.length === 1 ? 'book' : 'books'}`
-				: doBackfill
-					? `Add ${backfill.length} ISBNs`
-					: 'Nothing new to import'}
+				: doBackfill && doRatings
+					? `Add ${backfill.length} ISBNs and ${rated.length} ratings`
+					: doBackfill
+						? `Add ${backfill.length} ISBNs`
+						: doRatings
+							? `Add ${rated.length} ratings`
+							: 'Nothing new to import'}
 			onclick={runImport}
 		/>
 	</section>

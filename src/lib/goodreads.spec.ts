@@ -6,6 +6,7 @@ import {
 	parseGoodreads,
 	isbnBackfill,
 	isbnBackfillGap,
+	ratingBackfill,
 	planImport,
 	shelfStatus,
 	toBookRow
@@ -178,5 +179,31 @@ describe('isbnBackfillGap', () => {
 			{ external_id: 'goodreads:60784644', isbn: null } // file has no ISBN column value
 		];
 		expect(isbnBackfillGap(books, existing)).toEqual({ missingInApp: 3, missingInFile: 2 });
+	});
+});
+
+describe('ratings', () => {
+	const books = parseGoodreads(CSV);
+
+	it('reads My Rating as a thumb (0 = unrated)', () => {
+		expect(books.map((b) => b.rating)).toEqual(['up', 'up', null, null, null, null, null]);
+	});
+
+	it('only finished or abandoned rows carry a rating', () => {
+		const [phm] = books;
+		expect(toBookRow(phm, '2026-11-29').rating).toBe('up');
+		expect(toBookRow({ ...books[3], rating: 'up' }, '2026-11-29').rating).toBeNull();
+	});
+
+	it('backfills unrated finished books imported earlier, matched by Goodreads ID', () => {
+		const existing = [
+			{ id: 'a', external_id: 'goodreads:54493401', status: 'finished', rating: null },
+			// already rated in the app: kept
+			{ id: 'b', external_id: 'goodreads:42036538', status: 'finished', rating: 'meh' as const },
+			// Up next: not ratable
+			{ id: 'c', external_id: 'goodreads:60784644', status: 'up_next', rating: null }
+		];
+		const withWager = [...books, { ...books[3], rating: 'down' as const }];
+		expect(ratingBackfill(withWager, existing)).toEqual([{ id: 'a', rating: 'up' }]);
 	});
 });

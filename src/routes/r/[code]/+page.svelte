@@ -6,10 +6,13 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import BookExtras from '#lib/components/BookExtras.svelte';
+	import RatingSummary from '#lib/components/RatingSummary.svelte';
+	import { ratingKey, type RatingCounts } from '#lib/ratings.ts';
 	import {
 		createBook,
 		getRecommendation,
 		listBooks,
+		ratingCounts,
 		placeUpNext,
 		recordRecommendationAdd,
 		type Book,
@@ -32,6 +35,7 @@
 	let tags = $state<string[]>([]);
 	let referredBy = $state('');
 	let position = $state<'top' | 'bottom'>('bottom');
+	let readers = $state<RatingCounts | null>(null);
 
 	Promise.all([getRecommendation(code), listBooks()])
 		.then(([r, books]) => {
@@ -40,6 +44,9 @@
 			if (r) {
 				tags = [...r.tags]; // a starting point you can change; theirs stays as is
 				referredBy = r.from_name;
+				ratingCounts([ratingKey(r)])
+					.then(([c]) => (readers = c))
+					.catch(() => {});
 			}
 		})
 		.catch((e) => (error = (e as Error).message))
@@ -116,6 +123,7 @@
 			<h1 class="page-title">{rec.title}</h1>
 			{#if rec.author}<p class="muted">{rec.author}</p>{/if}
 			{#if rec.total_pages}<p class="muted small">{rec.total_pages} pages</p>{/if}
+			<RatingSummary counts={readers} label />
 		</div>
 	</header>
 
