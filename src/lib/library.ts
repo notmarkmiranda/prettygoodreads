@@ -28,7 +28,25 @@ type LibraryBook = Pick<
 	| 'created_at'
 	| 'up_next_rank'
 > &
-	Partial<Pick<Book, 'tags' | 'referred_by' | 'reread_of'>>;
+	Partial<Pick<Book, 'tags' | 'referred_by' | 'reread_of' | 'rating'>>;
+
+/** Library rating filter: one rating, or finished/abandoned books not rated yet. */
+export type RatingFilter = 'up' | 'meh' | 'down' | 'unrated';
+export const parseRatingFilter = (v: string | null): RatingFilter | null =>
+	v === 'up' || v === 'meh' || v === 'down' || v === 'unrated' ? v : null;
+const ratable = (b: LibraryBook) => b.status === 'finished' || b.status === 'abandoned';
+export const matchesRating = (b: LibraryBook, r: RatingFilter | null) =>
+	!r || (r === 'unrated' ? ratable(b) && !b.rating : b.rating === r);
+
+/** How many books have each rating (and how many ratable ones have none). */
+export function ratingFilterCounts(books: LibraryBook[]): Record<RatingFilter, number> {
+	const c: Record<RatingFilter, number> = { up: 0, meh: 0, down: 0, unrated: 0 };
+	for (const b of books) {
+		if (b.rating) c[b.rating]++;
+		else if (ratable(b)) c.unrated++;
+	}
+	return c;
+}
 
 /** The date that best says when you last did something with the book. */
 const activity = (b: LibraryBook) => b.finished_on ?? b.started_on ?? b.created_at.slice(0, 10);
@@ -63,14 +81,16 @@ export function libraryList<T extends LibraryBook>(
 	filter: LibraryFilter,
 	query: string,
 	tag: string | null = null,
-	by: string | null = null
+	by: string | null = null,
+	rating: RatingFilter | null = null
 ): T[] {
 	const shown = sortFor(
 		books.filter(
 			(b) =>
 				(filter === 'all' || b.status === filter) &&
 				(!tag || (b.tags ?? []).includes(tag)) &&
-				(!by || recommenderKey(b.referred_by) === recommenderKey(by))
+				(!by || recommenderKey(b.referred_by) === recommenderKey(by)) &&
+				matchesRating(b, rating)
 		),
 		filter
 	);

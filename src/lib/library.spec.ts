@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { filterCounts, libraryList, parseFilter, recommenderCounts, statusLine } from './library';
+import {
+	filterCounts,
+	libraryList,
+	parseFilter,
+	parseRatingFilter,
+	ratingFilterCounts,
+	recommenderCounts,
+	statusLine
+} from './library';
 import type { Book } from './data';
 
 type B = Pick<
@@ -124,5 +132,36 @@ describe('filterCounts and labels', () => {
 		expect(parseFilter('abandoned')).toBe('abandoned');
 		expect(parseFilter('nope')).toBe('all');
 		expect(parseFilter(null)).toBe('all');
+	});
+});
+
+describe('rating filter', () => {
+	const b = (id: string, status: Book['status'], rating: Book['rating']) => ({
+		id,
+		title: id,
+		author: null,
+		status,
+		started_on: '2026-01-01',
+		finished_on: status === 'finished' ? '2026-01-10' : null,
+		created_at: '2026-01-01T00:00:00Z',
+		up_next_rank: null,
+		rating
+	});
+	const books = [
+		b('a', 'finished', 'up'),
+		b('b', 'finished', null),
+		b('c', 'abandoned', 'down'),
+		b('d', 'up_next', null),
+		b('e', 'reading', null)
+	];
+
+	it('counts each rating, and only finished or abandoned books as unrated', () => {
+		expect(ratingFilterCounts(books)).toEqual({ up: 1, meh: 0, down: 1, unrated: 1 });
+	});
+
+	it('filters the list', () => {
+		expect(libraryList(books, 'all', '', null, null, 'up').map((x) => x.id)).toEqual(['a']);
+		expect(libraryList(books, 'all', '', null, null, 'unrated').map((x) => x.id)).toEqual(['b']);
+		expect(parseRatingFilter('nope')).toBeNull();
 	});
 });

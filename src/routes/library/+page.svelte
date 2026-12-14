@@ -14,8 +14,13 @@
 		recommenderCounts,
 		recommenderKey,
 		statusLine,
-		type LibraryFilter
+		matchesRating,
+		parseRatingFilter,
+		ratingFilterCounts,
+		type LibraryFilter,
+		type RatingFilter
 	} from '#lib/library.ts';
+	import { RATINGS } from '#lib/ratings.ts';
 	import { tagCounts } from '#lib/tags.ts';
 
 	// Every book you've added, by status. The filter lives in the URL so Back
@@ -27,6 +32,7 @@
 	let filter = $state<LibraryFilter>(parseFilter(page.url.searchParams.get('status')));
 	let tag = $state<string | null>(page.url.searchParams.get('tag'));
 	let by = $state<string | null>(page.url.searchParams.get('by'));
+	let rated = $state<RatingFilter | null>(parseRatingFilter(page.url.searchParams.get('rating')));
 	let allBy = $state(false);
 	let query = $state('');
 	let limit = $state(PAGE);
@@ -45,6 +51,8 @@
 		else url.searchParams.delete('tag');
 		if (by) url.searchParams.set('by', by);
 		else url.searchParams.delete('by');
+		if (rated) url.searchParams.set('rating', rated);
+		else url.searchParams.delete('rating');
 		goto(url, { replace: true, reset: false });
 	}
 
@@ -60,6 +68,12 @@
 		syncUrl();
 	}
 
+	function chooseRating(r: RatingFilter) {
+		rated = rated === r ? null : r;
+		limit = PAGE;
+		syncUrl();
+	}
+
 	function chooseTag(t: string | null) {
 		tag = tag === t ? null : t;
 		limit = PAGE;
@@ -71,9 +85,17 @@
 		books?.filter(
 			(b) =>
 				(!tag || b.tags.includes(tag)) &&
-				(!by || recommenderKey(b.referred_by) === recommenderKey(by))
+				(!by || recommenderKey(b.referred_by) === recommenderKey(by)) &&
+				matchesRating(b, rated)
 		) ?? null
 	);
+	const ratingCountsShown = $derived(books ? ratingFilterCounts(books) : null);
+	const RATING_CHIPS: { value: RatingFilter; label: string }[] = [
+		...RATINGS.map((r) => ({ value: r.value, label: `${r.emoji} ${r.label}` })),
+		{ value: 'unrated', label: 'Not rated' }
+	];
+	const ratingEmoji = (r: string | null | undefined) =>
+		RATINGS.find((x) => x.value === r)?.emoji ?? '';
 	const counts = $derived(tagged ? filterCounts(tagged) : null);
 	const tags = $derived(books ? tagCounts(books) : []);
 	const TAGS_SHOWN = 12;
@@ -83,7 +105,7 @@
 			: // Keep the chosen tag visible even if it's not in the top few.
 				[...tags.slice(0, TAGS_SHOWN), ...tags.filter((t, i) => i >= TAGS_SHOWN && t.tag === tag)]
 	);
-	const shown = $derived(books ? libraryList(books, filter, query, tag, by) : []);
+	const shown = $derived(books ? libraryList(books, filter, query, tag, by, rated) : []);
 
 	const recommenders = $derived(books ? recommenderCounts(books) : []);
 	const BY_SHOWN = 8;
@@ -152,6 +174,24 @@
 		</div>
 	{/if}
 
+	{#if ratingCountsShown && ratingCountsShown.up + ratingCountsShown.meh + ratingCountsShown.down + ratingCountsShown.unrated > 0}
+		<p class="row-label">Rating</p>
+		<div class="filters tags" role="group" aria-label="Rating">
+			{#each RATING_CHIPS as c (c.value)}
+				{#if ratingCountsShown[c.value] > 0 || rated === c.value}
+					<button
+						type="button"
+						class="chip person"
+						aria-pressed={rated === c.value}
+						onclick={() => chooseRating(c.value)}
+					>
+						{c.label} <span class="count">{ratingCountsShown[c.value]}</span>
+					</button>
+				{/if}
+			{/each}
+		</div>
+	{/if}
+
 	{#if recommenders.length}
 		<p class="row-label">Recommended by</p>
 		<div class="filters tags" role="group" aria-label="Recommended by">
@@ -177,7 +217,7 @@
 		<p class="muted empty">
 			{query.trim()
 				? 'No books match that search.'
-				: tag || by
+				: tag || by || rated
 					? 'No books match these filters.'
 					: 'No books here yet.'}
 		</p>
@@ -194,7 +234,14 @@
 						<span class="info">
 							<strong>{book.title}</strong>
 							{#if book.author}<span class="muted">{book.author}</span>{/if}
-							<span class="status" data-status={book.status}>{statusLine(book)}</span>
+							<span class="status" data-status={book.status}>
+								{statusLine(book)}{#if book.rating}<span
+										class="rated"
+										title={RATINGS.find((x) => x.value === book.rating)?.label}
+									>
+										{` · ${ratingEmoji(book.rating)}`}
+									</span>{/if}
+							</span>
 						</span>
 					</a>
 				</li>
