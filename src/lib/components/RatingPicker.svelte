@@ -81,7 +81,7 @@
 						? '0.375rem'
 						: '0'
 					: order(r.value) > 1
-						? '-1.5rem'
+						? '-1.75rem'
 						: '0'}
 			aria-pressed={expanded ? value === r.value : undefined}
 			aria-expanded={stacked && !expanded ? false : undefined}
