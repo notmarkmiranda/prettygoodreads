@@ -5,7 +5,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { listBooks, type Book } from '#lib/data.ts';
+	import { listBooks, ratingCounts, type Book } from '#lib/data.ts';
 	import {
 		FILTERS,
 		filterCounts,
@@ -20,7 +20,8 @@
 		type LibraryFilter,
 		type RatingFilter
 	} from '#lib/library.ts';
-	import { RATINGS } from '#lib/ratings.ts';
+	import { RATINGS, ratingKey, type RatingCounts } from '#lib/ratings.ts';
+	import RatingSummary from '#lib/components/RatingSummary.svelte';
 	import { tagCounts } from '#lib/tags.ts';
 
 	// Every book you've added, by status. The filter lives in the URL so Back
@@ -106,6 +107,22 @@
 				[...tags.slice(0, TAGS_SHOWN), ...tags.filter((t, i) => i >= TAGS_SHOWN && t.tag === tag)]
 	);
 	const shown = $derived(books ? libraryList(books, filter, query, tag, by, rated) : []);
+
+	// Everyone's ratings for the books on screen, fetched as rows come into the list.
+	let readers = $state<Record<string, RatingCounts>>({});
+	const asked = new Set<string>();
+	$effect(() => {
+		const missing = shown.slice(0, limit).filter((b) => !asked.has(b.id));
+		if (!missing.length) return;
+		for (const b of missing) asked.add(b.id);
+		ratingCounts(missing.map((b) => ratingKey(b)))
+			.then((cs) => {
+				const next = { ...readers };
+				missing.forEach((b, i) => (next[b.id] = cs[i]));
+				readers = next;
+			})
+			.catch(() => missing.forEach((b) => asked.delete(b.id)));
+	});
 
 	const recommenders = $derived(books ? recommenderCounts(books) : []);
 	const BY_SHOWN = 8;
@@ -242,6 +259,7 @@
 										{` · ${ratingEmoji(book.rating)}`}
 									</span>{/if}
 							</span>
+							<RatingSummary counts={readers[book.id]} label />
 						</span>
 					</a>
 				</li>

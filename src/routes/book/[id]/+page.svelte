@@ -634,8 +634,8 @@
 />
 
 <style>
-	.readers {
-		margin: 0.25rem 0 0;
+	.head .readers {
+		margin: 0.5rem 0 0;
 	}
 	.readers:empty {
 		display: none;
