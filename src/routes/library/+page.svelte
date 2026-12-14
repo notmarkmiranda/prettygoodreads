@@ -124,6 +124,13 @@
 			.catch(() => missing.forEach((b) => asked.delete(b.id)));
 	});
 
+	// Other readers' ratings: the totals without your own (shown on the status line).
+	function others(b: Book): RatingCounts | undefined {
+		const c = readers[b.id];
+		if (!c || !b.rating) return c;
+		return { ...c, [b.rating]: Math.max(c[b.rating] - 1, 0) };
+	}
+
 	const recommenders = $derived(books ? recommenderCounts(books) : []);
 	const BY_SHOWN = 8;
 	const visibleBy = $derived(
@@ -259,8 +266,8 @@
 										{` · ${ratingEmoji(book.rating)}`}
 									</span>{/if}
 							</span>
-							<RatingSummary counts={readers[book.id]} label />
 						</span>
+						<span class="others"><RatingSummary counts={others(book)} compact /></span>
 					</a>
 				</li>
 			{/each}
@@ -349,6 +356,12 @@
 		padding: 0.5rem 0;
 		color: inherit;
 		text-decoration: none;
+	}
+	.others {
+		flex: none;
+		margin-left: auto;
+		align-self: center;
+		white-space: nowrap;
 	}
 	.list .cover {
 		width: 2.5rem;
