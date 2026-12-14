@@ -119,7 +119,7 @@
 						<span class="muted">{formatDate(book.finished_on)}</span>
 					</span>
 					<span class="write-only">
-						<RatingPicker compact value={book.rating} onchange={(r) => rateFinished(book, r)} />
+						<RatingPicker stacked value={book.rating} onchange={(r) => rateFinished(book, r)} />
 					</span>
 				</li>
 			{/each}
