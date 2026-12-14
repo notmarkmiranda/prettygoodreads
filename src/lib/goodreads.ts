@@ -2,10 +2,12 @@
  * Goodreads library import (My Books → Import and export → Export Library).
  * Goodreads has had no public API since 2020; the CSV export is the supported path.
  *
- * Shelves map to statuses; ratings, reviews and notes are deliberately ignored.
+ * Shelves map to statuses; star ratings become 👍 / 😐 / 👎 (src/lib/ratings.ts).
+ * Reviews and notes are deliberately ignored.
  * Goodreads has no daily progress, so imported books arrive without logs.
  */
 import type { ISODate } from './progress.ts';
+import { goodreadsRating, type Rating } from './ratings.ts';
 
 export type ImportStatus = 'finished' | 'reading' | 'up_next' | 'abandoned';
 
@@ -19,6 +21,8 @@ export interface GoodreadsBook {
 	status: ImportStatus | null; // null = shelf we don't map; skipped
 	dateRead: ISODate | null;
 	dateAdded: ISODate | null;
+	/** From "My Rating" (stars); null when unrated. */
+	rating: Rating | null;
 }
 
 /** Minimal RFC 4180 CSV parser (quoted fields, commas and newlines inside quotes). */
@@ -92,7 +96,8 @@ export function parseGoodreads(text: string): GoodreadsBook[] {
 		isbn: col('isbn'),
 		shelf: col('exclusive shelf'),
 		read: col('date read'),
-		added: col('date added')
+		added: col('date added'),
+		rating: col('my rating')
 	};
 	if (idx.title < 0 || idx.shelf < 0) {
 		throw new GoodreadsFormatError(
@@ -112,7 +117,8 @@ export function parseGoodreads(text: string): GoodreadsBook[] {
 				shelf,
 				status: shelfStatus(shelf),
 				dateRead: goodreadsDate(r[idx.read]),
-				dateAdded: goodreadsDate(r[idx.added])
+				dateAdded: goodreadsDate(r[idx.added]),
+				rating: idx.rating < 0 ? null : goodreadsRating(r[idx.rating])
 			};
 		})
 		.filter((b) => b.title);
@@ -238,8 +244,40 @@ export function toBookRow(b: GoodreadsBook, today: ISODate) {
 		goal_type: null,
 		goal_date: null,
 		goal_pace: null,
-		due_date: null
+		due_date: null,
+		// Only a read you finished or gave up on carries a rating.
+		rating: status === 'finished' || status === 'abandoned' ? b.rating : null
 	};
+}
+
+/**
+ * Books already imported (by Goodreads ID), finished or abandoned and not yet
+ * rated in the app, that the export has a rating for. A re-import fills these
+ * in; it never changes a rating you set in the app.
+ */
+export function ratingBackfill(
+	books: GoodreadsBook[],
+	existing: {
+		id: string;
+		external_id: string | null;
+		status: string;
+		rating?: Rating | null;
+	}[]
+): { id: string; rating: Rating }[] {
+	const byGoodreadsId = new Map(
+		existing
+			.filter(
+				(b) => b.external_id && !b.rating && (b.status === 'finished' || b.status === 'abandoned')
+			)
+			.map((b) => [b.external_id!, b.id])
+	);
+	const out: { id: string; rating: Rating }[] = [];
+	for (const b of books) {
+		if (!b.rating || !b.goodreadsId) continue;
+		const id = byGoodreadsId.get(goodreadsExternalId(b.goodreadsId));
+		if (id) out.push({ id, rating: b.rating });
+	}
+	return out;
 }
 
 /**

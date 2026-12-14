@@ -1,5 +1,6 @@
 import { db } from './supabase';
 import { assertWritable, readFrom, viewing } from './viewAs.svelte.ts';
+import type { Rating, RatingCounts, RatingKey } from './ratings.ts';
 import { fetchAll } from './paging.ts';
 import { localToday, type BookGoal, type DayProgress, type ISODate } from './progress';
 import type { HoldFields } from './holds';
@@ -30,6 +31,8 @@ export interface Book extends BookGoal, HoldFields {
 	referred_by: string | null;
 	/** For a reread: the first read of the same book (each read is its own row). */
 	reread_of: string | null;
+	/** Your rating of this read (see src/lib/ratings.ts). */
+	rating: Rating | null;
 	created_at: string;
 }
 
@@ -62,11 +65,15 @@ export type BookInput = Omit<
 	| 'tags'
 	| 'referred_by'
 	| 'reread_of'
+	| 'rating'
 	| keyof HoldFields
 > &
 	Partial<HoldFields> &
 	Partial<
-		Pick<Book, 'isbn' | 'open_library_id' | 'ol_checked_at' | 'tags' | 'referred_by' | 'reread_of'>
+		Pick<
+			Book,
+			'isbn' | 'open_library_id' | 'ol_checked_at' | 'tags' | 'referred_by' | 'reread_of' | 'rating'
+		>
 	> & {
 		track_by?: Book['track_by'];
 		status?: BookStatus;
@@ -93,7 +100,8 @@ function toBook(r: Record<string, unknown>): Book {
 		library_title_id: (r.library_title_id as string) ?? null,
 		tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
 		referred_by: (r.referred_by as string) ?? null,
-		reread_of: (r.reread_of as string) ?? null
+		reread_of: (r.reread_of as string) ?? null,
+		rating: r.rating === 'up' || r.rating === 'meh' || r.rating === 'down' ? r.rating : null
 	};
 }
 
@@ -268,6 +276,42 @@ export async function setIsbns(rows: { id: string; isbn: string }[]): Promise<nu
 		total += Number(data) || 0;
 	}
 	return total;
+}
+
+/**
+ * Fill in ratings on many of your books at once (a Goodreads re-import), only
+ * where you haven't rated them yet. Returns how many were set.
+ */
+export async function setRatings(rows: { id: string; rating: Rating }[]): Promise<number> {
+	assertWritable();
+	let total = 0;
+	for (const r of ['up', 'meh', 'down'] as Rating[]) {
+		const ids = rows.filter((x) => x.rating === r).map((x) => x.id);
+		for (let i = 0; i < ids.length; i += 150) {
+			const { data, error } = await db()
+				.from('books')
+				.update({ rating: r })
+				.in('id', ids.slice(i, i + 150))
+				.is('rating', null)
+				.select('id');
+			if (error) throw new Error(error.message);
+			total += data?.length ?? 0;
+		}
+	}
+	return total;
+}
+
+/** Clear ratings on these books (undoing a ratings re-import). */
+export async function clearRatings(ids: string[]): Promise<void> {
+	assertWritable();
+	for (let i = 0; i < ids.length; i += 150) {
+		check(
+			await db()
+				.from('books')
+				.update({ rating: null })
+				.in('id', ids.slice(i, i + 150))
+		);
+	}
 }
 
 /** Delete many books by id (undoing an import). */
@@ -557,4 +601,30 @@ export async function listRecommendationAdds(bookId: string): Promise<string[]> 
 		.flatMap((r) => r.recommendation_adds ?? [])
 		.sort((a, b) => a.created_at.localeCompare(b.created_at));
 	return [...new Set(adds.map((a) => a.adder_name))];
+}
+
+/** Rate (or clear the rating of) one of your books. */
+export async function setRating(bookId: string, rating: Rating | null): Promise<void> {
+	assertWritable();
+	check(await db().from('books').update({ rating }).eq('id', bookId));
+}
+
+/**
+ * Everyone's rating totals for these books, in order (matched across
+ * libraries by ISBN, Open Library work, Google ID, or title + author).
+ */
+export async function ratingCounts(keys: RatingKey[]): Promise<RatingCounts[]> {
+	const out: RatingCounts[] = [];
+	for (let i = 0; i < keys.length; i += 50) {
+		const chunk = keys.slice(i, i + 50);
+		const { data, error } = await db().rpc('rating_counts', { p_books: chunk });
+		if (error) throw new Error(error.message);
+		const rows = (data as { idx: number; up: number; meh: number; down: number }[]) ?? [];
+		const byIdx = new Map(rows.map((r) => [r.idx, r]));
+		for (let j = 0; j < chunk.length; j++) {
+			const r = byIdx.get(j);
+			out.push({ up: r?.up ?? 0, meh: r?.meh ?? 0, down: r?.down ?? 0 });
+		}
+	}
+	return out;
 }

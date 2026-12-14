@@ -15,6 +15,9 @@
 	import CoverPicker from '#lib/components/CoverPicker.svelte';
 	import BookMeta from '#lib/components/BookMeta.svelte';
 	import TagSuggestions from '#lib/components/TagSuggestions.svelte';
+	import RatingPicker from '#lib/components/RatingPicker.svelte';
+	import RatingSummary from '#lib/components/RatingSummary.svelte';
+	import { ratingKey, type Rating, type RatingCounts } from '#lib/ratings.ts';
 	import ReadsList from '#lib/components/ReadsList.svelte';
 	import RecommendPanel from '#lib/components/RecommendPanel.svelte';
 	import UpNextForm, { type UpNextFormValue } from '#lib/components/UpNextForm.svelte';
@@ -39,7 +42,9 @@
 		type Log,
 		type ProgressRow,
 		NotFoundError,
-		shareCodeForBook
+		shareCodeForBook,
+		setRating,
+		ratingCounts
 	} from '#lib/data.ts';
 	import { summarize, localToday, daysBetween } from '#lib/progress.ts';
 	import { formatDate, pct, plural } from '#lib/format.ts';
@@ -67,6 +72,7 @@
 		try {
 			[book, logs, days] = await Promise.all([getBook(id), listLogs(id), listProgress([id])]);
 			reads = await listReads(book);
+			loadReaders();
 		} catch (e) {
 			if (e instanceof NotFoundError) {
 				// Someone else's book link: open it as a recommendation to add.
@@ -77,6 +83,32 @@
 		}
 	}
 	load();
+
+	// Everyone's ratings of this book (yours included); shown when there are any.
+	let readers = $state<RatingCounts | null>(null);
+	function loadReaders() {
+		if (!book) return;
+		ratingCounts([ratingKey(book)])
+			.then(([c]) => (readers = c))
+			.catch(() => (readers = null));
+	}
+	let rating = $state(false);
+	async function rate(r: Rating | null) {
+		if (!book) return;
+		const before = book.rating;
+		book.rating = r;
+		rating = true;
+		error = '';
+		try {
+			await setRating(book.id, r);
+			loadReaders();
+		} catch (e) {
+			book.rating = before;
+			error = (e as Error).message;
+		} finally {
+			rating = false;
+		}
+	}
 
 	const s = $derived(book ? summarize(book, days, localToday()) : null);
 	const pagesByDay = $derived(new Map(days.map((d) => [d.logged_on, d.pages_read])));
@@ -244,6 +276,7 @@
 					>
 						Up next{book.up_next_rank ? ` · #${book.up_next_rank}` : ''}
 					</Badge>
+					<p class="readers"><RatingSummary counts={readers} label /></p>
 				</div>
 			</header>
 			<BookMeta {book} />
@@ -347,8 +380,15 @@
 							? 'Finished'
 							: 'Abandoned'}
 				</Badge>
+				<p class="readers"><RatingSummary counts={readers} label /></p>
 			</div>
 		</header>
+		{#if book.status === 'finished' || book.status === 'abandoned'}
+			<section class="rate write-only" aria-label="Your rating">
+				<span class="rate-q">{book.rating ? 'Your rating' : 'How was it?'}</span>
+				<RatingPicker value={book.rating} onchange={rate} disabled={rating} />
+			</section>
+		{/if}
 		<BookMeta {book} />
 		<TagSuggestions {book} source={pickedSource} onadded={load} />
 		<ReadsList {book} {reads} />
@@ -382,9 +422,9 @@
 			<div>
 				<dt>{s?.startsIn != null ? 'Starts' : 'Started'}</dt>
 				<dd>
-					{formatDate(book.started_on)}{#if s?.startsIn != null}
-						({s.startsIn === 1 ? 'tomorrow' : `in ${s.startsIn} days`}){:else}
-						at {pct(book.start_percent)}{/if}
+					{formatDate(book.started_on)}{s?.startsIn != null
+						? ` (${s.startsIn === 1 ? 'tomorrow' : `in ${s.startsIn} days`})`
+						: ` at ${pct(book.start_percent)}`}
 				</dd>
 			</div>
 			{#if book.finished_on}<div>
@@ -594,6 +634,20 @@
 />
 
 <style>
+	.readers {
+		margin: 0.25rem 0 0;
+	}
+	.readers:empty {
+		display: none;
+	}
+	.rate {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0 0 1rem;
+	}
+	.rate-q {
+		font-weight: 600;
+	}
 	.back {
 		display: inline-block;
 		padding: 0.5rem 0;

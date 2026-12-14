@@ -22,6 +22,7 @@ export interface ExportBook {
 	track_by?: string;
 	tags?: string[];
 	referred_by?: string | null;
+	rating?: string | null;
 }
 
 export interface ExportLog {
@@ -47,6 +48,7 @@ const COLUMNS = [
 	'track_by',
 	'tags',
 	'referred_by',
+	'rating',
 	'logged_on',
 	'percent'
 ] as const;
@@ -87,7 +89,8 @@ export function toCsv(books: ExportBook[], logs: ExportLog[]): string {
 			b.track_by ?? 'percent',
 			// Semicolon-separated so the cell stays one column.
 			(b.tags ?? []).join('; '),
-			b.referred_by ?? null
+			b.referred_by ?? null,
+			b.rating ?? null
 		];
 		const bookLogs = (byBook.get(b.id) ?? []).sort((x, y) =>
 			x.logged_on.localeCompare(y.logged_on)

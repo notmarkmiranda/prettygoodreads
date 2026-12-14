@@ -2,6 +2,9 @@
 	import SearchField from '@lostgradient/cinder/search-field';
 	import Button from '@lostgradient/cinder/button';
 	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
+	import RatingSummary from '#lib/components/RatingSummary.svelte';
+	import { ratingKey, type RatingCounts } from '#lib/ratings.ts';
+	import { ratingCounts } from '#lib/data.ts';
 	import Alert from '@lostgradient/cinder/alert';
 	import { goto } from '$app/navigation';
 	import BookForm, { type BookFormValue } from '#lib/components/BookForm.svelte';
@@ -97,12 +100,26 @@
 			try {
 				results = await findBooks(v, inflight.signal);
 				searchError = '';
+				loadResultRatings(results);
 			} catch (e) {
 				if ((e as Error).name !== 'AbortError') searchError = (e as Error).message;
 			} finally {
 				searching = false;
 			}
 		}, 300);
+	}
+
+	// Everyone's ratings for the results, by externalId; fetched after they show.
+	let resultRatings = $state<Map<string, RatingCounts>>(new Map());
+	function loadResultRatings(rs: BookResult[]) {
+		resultRatings = new Map();
+		if (!rs.length) return;
+		ratingCounts(rs.map((r) => ratingKey(r)))
+			.then((cs) => {
+				if (results !== rs) return; // a newer search replaced these
+				resultRatings = new Map(rs.map((r, i) => [r.externalId, cs[i]]));
+			})
+			.catch(() => {});
 	}
 
 	// The picked edition's ISBN, saved with the book (helps later matching).
@@ -195,6 +212,7 @@
 				<strong>{shown?.title || picked.title}</strong>
 				{#if shown?.author}<span class="muted">{shown.author}</span>{/if}
 				{#if picked.pages}<span class="muted small">{picked.pages} pages</span>{/if}
+				<RatingSummary counts={resultRatings.get(picked.externalId)} label />
 			</div>
 		</div>
 	{/if}
@@ -256,6 +274,7 @@
 							<strong>{r.title}</strong>
 							<span class="muted">{r.author ?? 'Unknown author'}</span>
 							<span class="muted">{r.pages ? `${r.pages} pages` : 'Page count unknown'}</span>
+							<RatingSummary counts={resultRatings.get(r.externalId)} />
 						</span>
 					</button>
 				</li>
