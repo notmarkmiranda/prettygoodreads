@@ -5,10 +5,11 @@
  */
 export type Rating = 'up' | 'meh' | 'down';
 
+// Worst to best, left to right: thumbs up sits on the right.
 export const RATINGS: { value: Rating; emoji: string; label: string }[] = [
-	{ value: 'up', emoji: '👍', label: 'Liked it' },
+	{ value: 'down', emoji: '👎', label: "Didn't like it" },
 	{ value: 'meh', emoji: '😐', label: 'Meh' },
-	{ value: 'down', emoji: '👎', label: "Didn't like it" }
+	{ value: 'up', emoji: '👍', label: 'Liked it' }
 ];
 
 export interface RatingCounts {
