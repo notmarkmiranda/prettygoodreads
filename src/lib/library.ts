@@ -55,17 +55,15 @@ const ORDER: Record<Book['status'], number> = { reading: 0, up_next: 1, finished
 
 /**
  * Sort for a filter. Up next keeps its priority order; finished is newest
- * first; "All" puts reading, then Up next (in order), then the rest by most
- * recent activity.
+ * first; "All" groups by status (reading, Up next in order, finished, didn't
+ * finish), newest first within each group, so the list can show section headings.
  */
 function sortFor<T extends LibraryBook>(books: T[], filter: LibraryFilter): T[] {
 	const byRank = (a: T, b: T) => (a.up_next_rank ?? 1e9) - (b.up_next_rank ?? 1e9);
 	const recent = (a: T, b: T) => activity(b).localeCompare(activity(a));
 	return [...books].sort((a, b) => {
 		if (filter === 'all' && a.status !== b.status) {
-			const ga = Math.min(ORDER[a.status], 2);
-			const gb = Math.min(ORDER[b.status], 2);
-			if (ga !== gb) return ga - gb;
+			return ORDER[a.status] - ORDER[b.status];
 		}
 		if (a.status === 'up_next' && b.status === 'up_next') return byRank(a, b);
 		return recent(a, b) || a.title.localeCompare(b.title);
@@ -159,3 +157,11 @@ function statusOnly(b: LibraryBook): string {
 			return b.started_on ? `Didn't finish · started ${formatDate(b.started_on)}` : "Didn't finish";
 	}
 }
+
+/** Section headings for the All view: "Finished", "Didn't finish"… */
+export const SECTION_LABELS: Record<Book['status'], string> = {
+	reading: 'Reading',
+	up_next: 'Up next',
+	finished: 'Finished',
+	abandoned: "Didn't finish"
+};
