@@ -5,7 +5,7 @@
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { listBooks, ratingCounts, type Book } from '#lib/data.ts';
+	import { listBooks, ratingCounts, setRating, type Book } from '#lib/data.ts';
 	import {
 		FILTERS,
 		filterCounts,
@@ -20,8 +20,15 @@
 		type LibraryFilter,
 		type RatingFilter
 	} from '#lib/library.ts';
-	import { RATINGS, ratingKey, type RatingCounts } from '#lib/ratings.ts';
+	import {
+		RATINGS,
+		ratingKey,
+		totalRatings,
+		type Rating,
+		type RatingCounts
+	} from '#lib/ratings.ts';
 	import RatingSummary from '#lib/components/RatingSummary.svelte';
+	import RatingPicker from '#lib/components/RatingPicker.svelte';
 	import { tagCounts } from '#lib/tags.ts';
 
 	// Every book you've added, by status. The filter lives in the URL so Back
@@ -95,8 +102,6 @@
 		...RATINGS.map((r) => ({ value: r.value, label: `${r.emoji} ${r.label}` })),
 		{ value: 'unrated', label: 'Not rated' }
 	];
-	const ratingEmoji = (r: string | null | undefined) =>
-		RATINGS.find((x) => x.value === r)?.emoji ?? '';
 	const counts = $derived(tagged ? filterCounts(tagged) : null);
 	const tags = $derived(books ? tagCounts(books) : []);
 	const TAGS_SHOWN = 12;
@@ -123,12 +128,27 @@
 			})
 			.catch(() => missing.forEach((b) => asked.delete(b.id)));
 	});
-
-	// Other readers' ratings: the totals without your own (shown on the status line).
+	// Other readers' ratings: the totals without your own (that's the stack).
+	const savedRating: Record<string, Rating | null> = {};
 	function others(b: Book): RatingCounts | undefined {
 		const c = readers[b.id];
-		if (!c || !b.rating) return c;
-		return { ...c, [b.rating]: Math.max(c[b.rating] - 1, 0) };
+		// Totals were fetched with your rating as it was then.
+		const mine = b.id in savedRating ? savedRating[b.id] : b.rating;
+		if (!c || !mine) return c;
+		return { ...c, [mine]: Math.max(c[mine] - 1, 0) };
+	}
+
+	// Rate from the list; put it back if saving fails.
+	async function rate(book: Book, r: Rating | null) {
+		const before = book.rating;
+		if (!(book.id in savedRating)) savedRating[book.id] = before;
+		book.rating = r;
+		try {
+			await setRating(book.id, r);
+		} catch (e) {
+			book.rating = before;
+			error = (e as Error).message;
+		}
 	}
 
 	const recommenders = $derived(books ? recommenderCounts(books) : []);
@@ -258,17 +278,18 @@
 						<span class="info">
 							<strong>{book.title}</strong>
 							{#if book.author}<span class="muted">{book.author}</span>{/if}
-							<span class="status" data-status={book.status}>
-								{statusLine(book)}{#if book.rating}<span
-										class="rated"
-										title={RATINGS.find((x) => x.value === book.rating)?.label}
-									>
-										{` · ${ratingEmoji(book.rating)}`}
-									</span>{/if}
-							</span>
+							<span class="status" data-status={book.status}>{statusLine(book)}</span>
+							{#if totalRatings(others(book)) > 0}<span class="others">
+									<span class="others-label">Others</span>
+									<RatingSummary counts={others(book)} compact />
+								</span>{/if}
 						</span>
-						<span class="others"><RatingSummary counts={others(book)} compact /></span>
 					</a>
+					{#if book.status === 'finished' || book.status === 'abandoned'}
+						<span class="rate write-only">
+							<RatingPicker stacked value={book.rating} onchange={(r) => rate(book, r)} />
+						</span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -349,6 +370,7 @@
 	.list li {
 		border-bottom: 1px solid var(--cinder-border-faint);
 	}
+	/* The rating stack sits beside the link, not inside it. */
 	.list a {
 		display: flex;
 		gap: 0.75rem;
@@ -357,12 +379,26 @@
 		color: inherit;
 		text-decoration: none;
 	}
-	.others {
-		flex: none;
-		margin-left: auto;
-		align-self: center;
-		white-space: nowrap;
+	.list li {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
 	}
+	.list li > a {
+		flex: 1;
+		min-width: 0;
+	}
+	.rate {
+		flex: none;
+	}
+	.others {
+		display: flex;
+		gap: 0.375rem;
+		align-items: baseline;
+		font-size: var(--cinder-text-sm);
+		color: var(--cinder-text-muted);
+	}
+
 	.list .cover {
 		width: 2.5rem;
 		flex: none;
