@@ -386,7 +386,7 @@
 		{#if book.status === 'finished' || book.status === 'abandoned'}
 			<section class="rate write-only" aria-label="Your rating">
 				<span class="rate-q">{book.rating ? 'Your rating' : 'How was it?'}</span>
-				<RatingPicker value={book.rating} onchange={rate} disabled={rating} />
+				<RatingPicker stacked value={book.rating} onchange={rate} disabled={rating} />
 			</section>
 		{/if}
 		<BookMeta {book} />
@@ -641,8 +641,9 @@
 		display: none;
 	}
 	.rate {
-		display: grid;
-		gap: 0.5rem;
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
 		margin: 0 0 1rem;
 	}
 	.rate-q {
