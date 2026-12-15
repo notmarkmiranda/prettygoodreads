@@ -50,6 +50,9 @@ describe('/b handler', () => {
 		const res = await get('/api/b?id=OL45804W');
 		expect(res.status).toBe(200);
 		expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+		// Covers redirect to the Internet Archive; the policy must allow it.
+		expect(res.headers.get('Content-Security-Policy')).toContain('https://*.archive.org');
+		expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
 		expect(res.headers.get('Cache-Control')).toContain('s-maxage=86400');
 		expect(res.headers.get('Cache-Control')).toContain('stale-while-revalidate');
 		const html = await res.text();

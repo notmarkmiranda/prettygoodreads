@@ -38,9 +38,11 @@ const CACHE_ERROR = 'public, max-age=0, s-maxage=60';
 const SECURITY = {
 	'X-Content-Type-Options': 'nosniff',
 	'Referrer-Policy': 'strict-origin-when-cross-origin',
-	// No scripts at all; images only from Open Library's covers; forms post here.
+	// No scripts at all; images only from Open Library's covers, which redirect to
+	// the Internet Archive's storage (archive.org and its ia*.us.archive.org hosts);
+	// forms post here.
 	'Content-Security-Policy':
-		"default-src 'none'; img-src https://covers.openlibrary.org; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+		"default-src 'none'; img-src https://covers.openlibrary.org https://archive.org https://*.archive.org; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 };
 
 function html(body: string, status: number, cache: string): Response {
