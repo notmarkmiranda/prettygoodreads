@@ -62,7 +62,10 @@ describe('/b handler', () => {
 	});
 
 	it('shows "couldn\'t load" with a short cache when Open Library is down', async () => {
-		stubOpenLibrary({ '/works/': () => new Response('oops', { status: 502 }) });
+		stubOpenLibrary({
+			'/works/': () => new Response('oops', { status: 502 }),
+			'/search.json': () => new Response('oops', { status: 502 })
+		});
 		const res = await get('/api/b?id=OL45804W');
 		expect(res.status).toBe(503);
 		expect(res.headers.get('Cache-Control')).toBe('public, max-age=0, s-maxage=60');
@@ -70,8 +73,33 @@ describe('/b handler', () => {
 	});
 
 	it('404s a work Open Library does not have', async () => {
-		stubOpenLibrary({});
+		stubOpenLibrary({ '/search.json': () => json({ docs: [] }) });
 		expect((await get('/api/b?id=OL999999999W')).status).toBe(404);
+	});
+
+	it('still renders from the search index when the work record is refused', async () => {
+		stubOpenLibrary({
+			'/works/': () => new Response('<h1>403 Forbidden</h1>', { status: 403 }),
+			'/search.json': () =>
+				json({
+					docs: [
+						{
+							key: '/works/OL45804W',
+							title: 'Fantastic Mr Fox',
+							author_name: ['Roald Dahl'],
+							first_publish_year: 1970,
+							cover_i: 6498519,
+							first_sentence: ['Down in the valley there were three farms.']
+						}
+					]
+				})
+		});
+		const res = await get('/api/b?id=OL45804W');
+		expect(res.status).toBe(200);
+		expect(res.headers.get('Cache-Control')).toContain('s-maxage=3600');
+		const html = await res.text();
+		expect(html).toContain('<meta property="og:title" content="Fantastic Mr Fox by Roald Dahl">');
+		expect(html).toContain('Down in the valley there were three farms.');
 	});
 
 	it('redirects a merged work to its new ID', async () => {

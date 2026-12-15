@@ -159,12 +159,27 @@ describe('escaping', () => {
 });
 
 describe('meta tags and pages', () => {
-	const book = toPublicBook('OL45804W', parseWork(WORK)!, ['Roald Dahl'], parseSearch(SEARCH)[0]);
+	const book = toPublicBook('OL45804W', parseWork(WORK)!, ['Roald Dahl'], parseSearch(SEARCH)[0])!;
 
 	it('combines the work, authors and search fallback', () => {
 		expect(book).toMatchObject({ authors: ['Roald Dahl'], year: 1970, coverId: 6498519 });
-		const noAuthors = toPublicBook('OL45804W', parseWork(WORK)!, [null], parseSearch(SEARCH)[0]);
+		const noAuthors = toPublicBook('OL45804W', parseWork(WORK)!, [null], parseSearch(SEARCH)[0])!;
 		expect(noAuthors.authors).toEqual(['Roald Dahl']);
+	});
+
+	it('builds the page from the search index alone when the work record is unavailable', () => {
+		const hit = parseSearch({
+			docs: [{ ...SEARCH.docs[0], first_sentence: ['Down in the valley there were three farms.'] }]
+		})[0];
+		expect(toPublicBook('OL45804W', null, [], hit)).toEqual({
+			id: 'OL45804W',
+			title: 'Fantastic Mr Fox',
+			authors: ['Roald Dahl'],
+			year: 1970,
+			description: 'Down in the valley there were three farms.',
+			coverId: 6498519
+		});
+		expect(toPublicBook('OL45804W', null, [], null)).toBeNull();
 	});
 
 	it('builds Open Graph and Twitter tags with the large cover', () => {

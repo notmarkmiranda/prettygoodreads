@@ -1,6 +1,6 @@
 /**
  * Public book pages: GET /b/<work ID> (and /b?q=<search>), rewritten here by
- * vercel.json. Fetches the work from Open Library and returns full HTML with
+ * vercel.json. Fetches the book from Open Library and returns full HTML with
  * Open Graph tags, so link previews work without JavaScript.
  *
  * Stores nothing: no Supabase, no env secrets. The CDN cache is the only copy.
@@ -15,6 +15,8 @@ import {
 	renderErrorPage,
 	renderSearchPage,
 	toPublicBook,
+	SEARCH_FIELDS,
+	type ParsedWork,
 	type SearchHit
 } from '../src/lib/publicBook';
 
@@ -28,6 +30,8 @@ const HEADERS = {
 const OL = 'https://openlibrary.org';
 
 const CACHE_OK = 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800';
+// A page built without the work record (no description): refresh sooner.
+const CACHE_PARTIAL = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
 const CACHE_NOT_FOUND = 'public, max-age=60, s-maxage=600';
 const CACHE_ERROR = 'public, max-age=0, s-maxage=60';
 
@@ -51,12 +55,7 @@ class NotFound extends Error {}
 async function getJson(path: string): Promise<unknown> {
 	const res = await fetch(`${OL}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(6000) });
 	if (res.status === 404) throw new NotFound(path);
-	if (!res.ok) {
-		const hint = `${res.headers.get('server') ?? ''} ${(await res.text().catch(() => '')).slice(0, 160)}`;
-		throw new Error(
-			`Open Library ${res.status} for ${path.split('?')[0]}: ${hint.replace(/\s+/g, ' ')}`
-		);
-	}
+	if (!res.ok) throw new Error(`Open Library ${res.status} for ${path.split('?')[0]}`);
 	return res.json();
 }
 
@@ -70,11 +69,7 @@ export default async function handler(req: Request): Promise<Response> {
 		const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
 		if (!q) return html(renderSearchPage('', [], origin), 200, CACHE_OK);
 		try {
-			const params = new URLSearchParams({
-				q,
-				fields: 'key,title,author_name,first_publish_year,cover_i',
-				limit: '12'
-			});
+			const params = new URLSearchParams({ q, fields: SEARCH_FIELDS, limit: '12' });
 			const hits = parseSearch(await getJson(`/search.json?${params}`));
 			return html(renderSearchPage(q, hits, origin), 200, 'public, max-age=60, s-maxage=3600');
 		} catch (e) {
@@ -86,44 +81,53 @@ export default async function handler(req: Request): Promise<Response> {
 	// Validate before any fetch.
 	if (!isWorkId(id)) return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
 
-	try {
-		const searchParams = new URLSearchParams({
-			q: `key:/works/${id}`,
-			fields: 'key,title,author_name,first_publish_year,cover_i',
-			limit: '1'
+	// The search index gives the title, authors, year and cover. The full work
+	// record adds the description, but Open Library refuses it to some hosting
+	// networks, so the page also works without it.
+	const params = new URLSearchParams({ q: `key:/works/${id}`, fields: SEARCH_FIELDS, limit: '1' });
+	const [hit, record] = await Promise.all([
+		getJson(`/search.json?${params}`)
+			.then((j): SearchHit | null => parseSearch(j).find((h) => h.id === id) ?? null)
+			.catch((e): 'error' => {
+				console.error('public book page: search failed', id, String(e));
+				return 'error';
+			}),
+		getJson(`/works/${id}.json`)
+			.then((j): ParsedWork | null => parseWork(j))
+			.catch((e): 'missing' | 'error' => {
+				if (e instanceof NotFound) return 'missing';
+				console.error('public book page: work record unavailable', id, String(e));
+				return 'error';
+			})
+	]);
+	const work = typeof record === 'object' ? record : null;
+	const found = typeof hit === 'object' ? hit : null;
+
+	if (work?.redirectTo) {
+		return new Response(null, {
+			status: 301,
+			headers: { Location: `/b/${work.redirectTo}`, 'Cache-Control': CACHE_OK }
 		});
-		const [workJson, hit] = await Promise.all([
-			getJson(`/works/${id}.json`),
-			// The search index has the first-published year; a failure here isn't fatal.
-			getJson(`/search.json?${searchParams}`)
-				.then((j) => parseSearch(j)[0] ?? null)
-				.catch((e): SearchHit | null => {
-					console.error('public book page: search fallback failed', String(e));
-					return null;
-				})
-		]);
-		const work = parseWork(workJson);
-		if (!work) return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
-		if (work.redirectTo) {
-			return new Response(null, {
-				status: 301,
-				headers: { Location: `/b/${work.redirectTo}`, 'Cache-Control': CACHE_OK }
-			});
-		}
-		const authors = await Promise.all(
-			work.authorKeys.slice(0, 3).map((key) =>
-				getJson(`${key}.json`)
-					.then(parseAuthor)
-					.catch(() => null)
-			)
-		);
-		const book = toPublicBook(id, work, authors, hit?.id === id ? hit : null);
-		return html(renderBookPage(book, origin), 200, CACHE_OK);
-	} catch (e) {
-		if (e instanceof NotFound) {
-			return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
-		}
-		console.error('public book page: Open Library failed', id, String(e));
-		return html(renderErrorPage(origin, "Couldn't load this book"), 503, CACHE_ERROR);
 	}
+	if (!found && !work) {
+		// Missing only when Open Library said so on both counts; otherwise an outage.
+		return hit === null && (record === 'missing' || record === null)
+			? html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND)
+			: html(renderErrorPage(origin, "Couldn't load this book"), 503, CACHE_ERROR);
+	}
+
+	// Author names come from the index; fetch the author records only when it has none.
+	const authors =
+		found?.authors.length || !work
+			? []
+			: await Promise.all(
+					work.authorKeys.slice(0, 3).map((key) =>
+						getJson(`${key}.json`)
+							.then(parseAuthor)
+							.catch(() => null)
+					)
+				);
+	const book = toPublicBook(id, work, authors, found);
+	if (!book) return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
+	return html(renderBookPage(book, origin), 200, work ? CACHE_OK : CACHE_PARTIAL);
 }
