@@ -1,16 +1,35 @@
 /**
- * Public, shareable book pages: /b/<Open Library work ID>.
+ * Public, shareable book pages:
+ *   /b/ol-OL45804W     an Open Library work
+ *   /b/g-zyTCAlFPjgYC  a Google Books volume
+ * (Old /b/OL45804W links redirect to /b/ol-OL45804W.)
  *
- * Plain functions only (no Svelte, no Supabase, no env): the /b Vercel function
- * (api/b.ts) uses them to turn Open Library JSON into a full HTML page with
- * Open Graph tags, and the app uses bookShareUrl() to make the link. Nothing is
- * stored; the CDN cache is the only copy.
+ * Plain functions only (no Svelte, no Supabase): the /b Vercel function
+ * (api/b.ts) uses them to turn Open Library / Google Books JSON into a full
+ * HTML page with Open Graph tags, and the app uses bookShareUrl() to make the
+ * link. Nothing is stored; the CDN cache is the only copy.
  */
+import { authorsMatch, titlesMatch } from './matching';
+
+// ---------------------------------------------------------------------------
+// Book references and links
+// ---------------------------------------------------------------------------
 
 /** An Open Library work ID, like OL45804W. */
 export const WORK_ID = /^OL\d+W$/;
+/** A Google Books volume ID, like zyTCAlFPjgYC. */
+export const GOOGLE_ID = /^[A-Za-z0-9_-]{12}$/;
 
 export const isWorkId = (id: unknown): id is string => typeof id === 'string' && WORK_ID.test(id);
+
+export type BookSource = 'ol' | 'google';
+export interface BookRef {
+	source: BookSource;
+	id: string;
+}
+
+const validRef = (ref: BookRef) =>
+	ref.source === 'ol' ? WORK_ID.test(ref.id) : ref.source === 'google' && GOOGLE_ID.test(ref.id);
 
 /** "/works/OL45804W" (a search result's key) → "OL45804W"; anything else → null. */
 export function workIdFromKey(key: string | null | undefined): string | null {
@@ -18,14 +37,42 @@ export function workIdFromKey(key: string | null | undefined): string | null {
 	return isWorkId(id) ? id : null;
 }
 
+/** A search result's externalId ("/works/OL…W" or "google:…") → its ref, or null. */
+export function refFromExternalId(externalId: string | null | undefined): BookRef | null {
+	const work = workIdFromKey(externalId);
+	if (work) return { source: 'ol', id: work };
+	const g = (externalId ?? '').match(/^google:(.+)$/)?.[1];
+	return g && GOOGLE_ID.test(g) ? { source: 'google', id: g } : null;
+}
+
+/** The path segment after /b/: "ol-OL45804W" or "g-zyTCAlFPjgYC". */
+export const bookSlug = (ref: BookRef) => `${ref.source === 'ol' ? 'ol' : 'g'}-${ref.id}`;
+
 /**
- * The public link for a book: `${origin}/b/OL45804W`. The one place that knows
- * the link's shape, shared by the Share button and later features (e.g. an
- * agent sharing its picks). Null for anything that isn't a work ID.
+ * /b/<slug> → the book it names. `legacy` marks an old bare work ID
+ * (/b/OL45804W), which the page redirects to /b/ol-OL45804W. Null for anything
+ * else: no fetch is made for an invalid ID.
  */
-export function bookShareUrl(workId: string, origin: string): string | null {
-	if (!isWorkId(workId)) return null;
-	return `${origin.replace(/\/+$/, '')}/b/${workId}`;
+export function parseBookSlug(slug: unknown): { ref: BookRef; legacy: boolean } | null {
+	if (typeof slug !== 'string') return null;
+	if (WORK_ID.test(slug)) return { ref: { source: 'ol', id: slug }, legacy: true };
+	const dash = slug.indexOf('-'); // Google IDs may contain '-': split on the first one only
+	if (dash < 0) return null;
+	const prefix = slug.slice(0, dash);
+	const id = slug.slice(dash + 1);
+	if (prefix === 'ol' && WORK_ID.test(id)) return { ref: { source: 'ol', id }, legacy: false };
+	if (prefix === 'g' && GOOGLE_ID.test(id)) return { ref: { source: 'google', id }, legacy: false };
+	return null;
+}
+
+/**
+ * The public link for a book: `${origin}/b/ol-OL45804W` or `${origin}/b/g-…`.
+ * The one place that knows the link's shape, shared by the Share button and
+ * later features (e.g. an agent sharing its picks). Null for an invalid ref.
+ */
+export function bookShareUrl(ref: BookRef, origin: string): string | null {
+	if (!validRef(ref)) return null;
+	return `${origin.replace(/\/+$/, '')}/b/${bookSlug(ref)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -60,10 +107,20 @@ export function truncate(s: string, max: number): string {
 	return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!-]+$/, '')}…`;
 }
 
+const ENTITIES: Record<string, string> = {
+	amp: '&',
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	'#39': "'",
+	nbsp: ' '
+};
+
 /**
- * Open Library descriptions are free text: markdown links, reference lists
- * after a "----------" rule, and sometimes HTML. Keep the readable text only
- * (plain, unescaped: escape when writing it out).
+ * Descriptions are free text: Open Library uses markdown links and reference
+ * lists after a "----------" rule; Google uses HTML (<p>, <b>, <br>, &amp;).
+ * Keep the readable text only (plain, unescaped: escape when writing it out).
  */
 export function cleanDescription(raw: unknown, max = 400): string {
 	let s = descriptionText(raw);
@@ -71,6 +128,9 @@ export function cleanDescription(raw: unknown, max = 400): string {
 	s = s
 		.replace(/<(script|style)[\s\S]*?<\/\1\s*>/gi, ' ') // drop script/style blocks with their contents
 		.replace(/<[^>]*>/g, ' ') // drop any other tags
+		.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, e: string) => ENTITIES[e]) // a few entities
+		.replace(/<(script|style)[\s\S]*?<\/\1\s*>/gi, ' ') // again, in case entities hid a tag
+		.replace(/<[^>]*>/g, ' ')
 		.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // markdown images → alt text
 		.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // [text](url) → text
 		.replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1') // [text][1] → text
@@ -81,6 +141,11 @@ export function cleanDescription(raw: unknown, max = 400): string {
 		.trim();
 	return truncate(s, max);
 }
+
+const yearIn = (s: unknown): number | null => {
+	const m = typeof s === 'string' ? s.match(/\b(\d{4})\b/) : null;
+	return m ? Number(m[1]) : null;
+};
 
 // ---------------------------------------------------------------------------
 // Open Library JSON
@@ -95,11 +160,6 @@ export interface ParsedWork {
 	/** Set when Open Library merged this work into another: the work ID to go to. */
 	redirectTo: string | null;
 }
-
-const yearIn = (s: unknown): number | null => {
-	const m = typeof s === 'string' ? s.match(/\b(\d{4})\b/) : null;
-	return m ? Number(m[1]) : null;
-};
 
 /** /works/OL…W.json → the fields the page needs. */
 export function parseWork(json: unknown): ParsedWork | null {
@@ -144,14 +204,16 @@ export interface SearchHit {
 	authors: string[];
 	year: number | null;
 	coverId: number | null;
+	/** A few of the work's ISBN-13s, for finding the same book on Google Books. */
+	isbns: string[];
 }
 
 /** Search fields the book page and /b?q= ask for. */
 // Not first_sentence: Open Library mixes it up across editions (Fantastic Mr Fox
 // came back with a line from Charlie and the Chocolate Factory).
-export const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i';
+export const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i,isbn';
 
-/** search.json → works with a valid ID (used for the year/authors fallback and /b?q=). */
+/** search.json → works with a valid ID. */
 export function parseSearch(json: unknown): SearchHit[] {
 	const docs = (json as { docs?: unknown } | null)?.docs;
 	if (!Array.isArray(docs)) return [];
@@ -166,10 +228,107 @@ export function parseSearch(json: unknown): SearchHit[] {
 				? d.author_name.filter((a): a is string => typeof a === 'string')
 				: [],
 			year: typeof d.first_publish_year === 'number' ? d.first_publish_year : null,
-			coverId: typeof d.cover_i === 'number' && d.cover_i > 0 ? d.cover_i : null
+			coverId: typeof d.cover_i === 'number' && d.cover_i > 0 ? d.cover_i : null,
+			isbns: (Array.isArray(d.isbn) ? d.isbn : [])
+				.filter((i): i is string => typeof i === 'string' && /^97[89]\d{10}$/.test(i))
+				.slice(0, 5)
 		});
 	}
 	return hits;
+}
+
+export const olCoverUrl = (coverId: number, size: 'S' | 'M' | 'L' = 'L') =>
+	`https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`;
+
+// ---------------------------------------------------------------------------
+// Google Books JSON
+// ---------------------------------------------------------------------------
+
+export interface GoogleVolume {
+	id: string;
+	title: string;
+	authors: string[];
+	year: number | null;
+	description: string;
+	cover: string | null;
+	isbns: string[];
+}
+
+/** Google's cover links: https, no page-curl effect, the largest size it offers. */
+function googleCover(links: Record<string, unknown> | undefined): string | null {
+	if (!links) return null;
+	for (const k of ['extraLarge', 'large', 'medium', 'small', 'thumbnail', 'smallThumbnail']) {
+		const u = links[k];
+		if (typeof u === 'string' && /^https?:\/\/books\.google(usercontent)?\.com\//.test(u)) {
+			return u.replace(/^http:/, 'https:').replace(/&edge=curl/, '');
+		}
+	}
+	return null;
+}
+
+/** A Google Books volume (from /volumes/<id> or a search item) → what the page needs. */
+export function parseGoogleVolume(json: unknown): GoogleVolume | null {
+	const v = json as { id?: unknown; volumeInfo?: Record<string, unknown> } | null;
+	const i = v?.volumeInfo;
+	if (!v || typeof v.id !== 'string' || !GOOGLE_ID.test(v.id) || !i) return null;
+	if (typeof i.title !== 'string' || !i.title.trim()) return null;
+	const ids = Array.isArray(i.industryIdentifiers)
+		? (i.industryIdentifiers as { type?: unknown; identifier?: unknown }[])
+		: [];
+	return {
+		id: v.id,
+		title: i.title.trim(),
+		authors: Array.isArray(i.authors)
+			? i.authors.filter((a): a is string => typeof a === 'string')
+			: [],
+		year: yearIn(i.publishedDate),
+		description: cleanDescription(i.description),
+		cover: googleCover(i.imageLinks as Record<string, unknown> | undefined),
+		isbns: ids
+			.filter((x) => x.type === 'ISBN_13' && typeof x.identifier === 'string')
+			.map((x) => x.identifier as string)
+	};
+}
+
+/** volumes?q=… → its volumes. */
+export function parseGoogleSearch(json: unknown): GoogleVolume[] {
+	const items = (json as { items?: unknown } | null)?.items;
+	return Array.isArray(items)
+		? items.map(parseGoogleVolume).filter((v): v is GoogleVolume => !!v)
+		: [];
+}
+
+/**
+ * The Google volume that is the same book as an Open Library work: one sharing
+ * an ISBN, or one whose title and an author clearly agree. Never a guess: a
+ * wrong description is worse than none.
+ */
+export function pickGoogleMatch(
+	volumes: GoogleVolume[],
+	book: { title: string; authors: string[]; isbns: string[] }
+): GoogleVolume | null {
+	const byIsbn = volumes.find((v) => v.isbns.some((i) => book.isbns.includes(i)));
+	if (byIsbn) return byIsbn;
+	return (
+		volumes.find(
+			(v) =>
+				titlesMatch(v.title, book.title) && v.authors.some((a) => authorsMatch(a, book.authors))
+		) ?? null
+	);
+}
+
+/** The Google Books query for a work: by ISBN when it has one, else title + author. */
+export function googleQueryFor(book: {
+	title: string;
+	authors: string[];
+	isbns: string[];
+}): string {
+	if (book.isbns.length) return `isbn:${book.isbns[0]}`;
+	const clean = (s: string) => s.replace(/"/g, ' ').replace(/\s+/g, ' ').trim();
+	const title = clean(book.title.split(/[:(]/)[0]);
+	return book.authors[0]
+		? `intitle:"${title}" inauthor:"${clean(book.authors[0])}"`
+		: `intitle:"${title}"`;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,36 +336,70 @@ export function parseSearch(json: unknown): SearchHit[] {
 // ---------------------------------------------------------------------------
 
 export interface PublicBook {
-	id: string;
+	ref: BookRef;
 	title: string;
 	authors: string[];
 	year: number | null;
+	/** "First published" (Open Library's work) or "Published" (a Google edition). */
+	yearLabel: string;
 	description: string;
-	coverId: number | null;
+	cover: string | null;
+	/** Where the details came from, for the "Open in …" link and credit line. */
+	sourceName: string;
+	sourceUrl: string;
+	credit: string;
 }
 
-export const coverUrl = (coverId: number, size: 'S' | 'M' | 'L' = 'L') =>
-	`https://covers.openlibrary.org/b/id/${coverId}-${size}.jpg`;
-
 export const openLibraryUrl = (id: string) => `https://openlibrary.org/works/${id}`;
+export const googleBooksUrl = (id: string) => `https://books.google.com/books?id=${id}`;
 
-/** Combine the work, its authors and the search fallback into what the page shows. */
+/**
+ * An Open Library book from its work record (optional: Open Library refuses it
+ * to some hosting networks), author names and search hit, with the description
+ * from the matching Google volume when the record has none.
+ */
 export function toPublicBook(
 	id: string,
 	work: ParsedWork | null,
 	authorNames: (string | null)[],
-	hit: SearchHit | null
+	hit: SearchHit | null,
+	google: GoogleVolume | null = null
 ): PublicBook | null {
 	const title = work?.title || hit?.title;
 	if (!title) return null;
 	const authors = authorNames.filter((a): a is string => !!a);
+	const coverId = work?.coverId ?? hit?.coverId ?? null;
+	const description = work?.description || google?.description || '';
 	return {
-		id,
+		ref: { source: 'ol', id },
 		title,
 		authors: authors.length ? authors : (hit?.authors.slice(0, 3) ?? []),
 		year: hit?.year ?? work?.firstPublishYear ?? null,
-		description: work?.description ?? '',
-		coverId: work?.coverId ?? hit?.coverId ?? null
+		yearLabel: 'First published',
+		description,
+		cover: coverId ? olCoverUrl(coverId, 'L') : (google?.cover ?? null),
+		sourceName: 'Open Library',
+		sourceUrl: openLibraryUrl(id),
+		credit:
+			google && (description === google.description || !coverId)
+				? 'Book details from Open Library and Google Books.'
+				: 'Book details from Open Library.'
+	};
+}
+
+/** A Google Books volume as a page. */
+export function googleToPublicBook(v: GoogleVolume): PublicBook {
+	return {
+		ref: { source: 'google', id: v.id },
+		title: v.title,
+		authors: v.authors.slice(0, 3),
+		year: v.year,
+		yearLabel: 'Published',
+		description: v.description,
+		cover: v.cover,
+		sourceName: 'Google Books',
+		sourceUrl: googleBooksUrl(v.id),
+		credit: 'Book details from Google Books.'
 	};
 }
 
@@ -227,7 +420,7 @@ export function buildMeta(book: PublicBook, pageUrl: string): MetaTag[] {
 		truncate(book.description, 200) ||
 		[
 			book.authors.length ? `By ${byline(book)}` : '',
-			book.year ? `First published ${book.year}` : ''
+			book.year ? `${book.yearLabel} ${book.year}` : ''
 		]
 			.filter(Boolean)
 			.join('. ') ||
@@ -239,20 +432,15 @@ export function buildMeta(book: PublicBook, pageUrl: string): MetaTag[] {
 		{ attr: 'property', key: 'og:title', content: title },
 		{ attr: 'property', key: 'og:description', content: description },
 		{ attr: 'property', key: 'og:url', content: pageUrl },
-		{
-			attr: 'name',
-			key: 'twitter:card',
-			content: book.coverId ? 'summary_large_image' : 'summary'
-		},
+		{ attr: 'name', key: 'twitter:card', content: book.cover ? 'summary_large_image' : 'summary' },
 		{ attr: 'name', key: 'twitter:title', content: title },
 		{ attr: 'name', key: 'twitter:description', content: description }
 	];
-	if (book.coverId) {
-		const img = coverUrl(book.coverId, 'L');
+	if (book.cover) {
 		tags.push(
-			{ attr: 'property', key: 'og:image', content: img },
+			{ attr: 'property', key: 'og:image', content: book.cover },
 			{ attr: 'property', key: 'og:image:alt', content: `Cover of ${book.title}` },
-			{ attr: 'name', key: 'twitter:image', content: img }
+			{ attr: 'name', key: 'twitter:image', content: book.cover }
 		);
 	}
 	return tags;
@@ -278,7 +466,7 @@ h1{margin:0 0 .25rem;font-size:1.5rem;line-height:1.2}
 .by{margin:0;color:var(--muted)}
 .year{margin:.25rem 0 0;color:var(--muted);font-size:.9rem}
 .desc{margin:1.25rem 0;white-space:pre-line}
-.ol{display:inline-block;margin:.25rem 0 1.5rem;font-weight:600}
+.src{display:inline-block;margin:.25rem 0 1.5rem;font-weight:600}
 form{display:flex;gap:.5rem;margin:1rem 0;padding-top:1rem;border-top:1px solid var(--line)}
 label{position:absolute;left:-9999px}
 input{flex:1;min-width:0;font:inherit;padding:.6rem .8rem;border:1px solid var(--line);border-radius:.6rem;background:var(--card);color:var(--text)}
@@ -326,9 +514,9 @@ function searchForm(query = ''): string {
 
 /** The public book page. */
 export function renderBookPage(book: PublicBook, origin: string): string {
-	const pageUrl = bookShareUrl(book.id, origin) ?? origin;
-	const cover = book.coverId
-		? `<img class="cover" src="${escapeHtml(coverUrl(book.coverId, 'L'))}" alt="Cover of ${escapeHtml(book.title)}">`
+	const pageUrl = bookShareUrl(book.ref, origin) ?? origin;
+	const cover = book.cover
+		? `<img class="cover" src="${escapeHtml(book.cover)}" alt="Cover of ${escapeHtml(book.title)}">`
 		: `<div class="cover" aria-hidden="true"></div>`;
 	return shell({
 		title: book.authors.length
@@ -342,14 +530,14 @@ ${cover}
 <div>
 <h1>${escapeHtml(book.title)}</h1>
 ${book.authors.length ? `<p class="by">${escapeHtml(byline(book))}</p>` : ''}
-${book.year ? `<p class="year">First published ${book.year}</p>` : ''}
+${book.year ? `<p class="year">${escapeHtml(book.yearLabel)} ${book.year}</p>` : ''}
 </div>
 </div>
 ${book.description ? `<p class="desc">${escapeHtml(book.description)}</p>` : ''}
-<a class="ol" href="${escapeHtml(openLibraryUrl(book.id))}" rel="noopener">Open in Open Library →</a>
+<a class="src" href="${escapeHtml(book.sourceUrl)}" rel="noopener">Open in ${escapeHtml(book.sourceName)} →</a>
 </article>
 ${searchForm()}
-<p class="note">Book details from Open Library.</p>`
+<p class="note">${escapeHtml(book.credit)}</p>`
 	});
 }
 
@@ -371,9 +559,9 @@ export function renderSearchPage(query: string, hits: SearchHit[], origin: strin
 		? `<ul class="results">${hits
 				.map(
 					(h) =>
-						`<li><a href="/b/${escapeHtml(h.id)}">${
+						`<li><a href="/b/${escapeHtml(bookSlug({ source: 'ol', id: h.id }))}">${
 							h.coverId
-								? `<img src="${escapeHtml(coverUrl(h.coverId, 'S'))}" alt="" loading="lazy">`
+								? `<img src="${escapeHtml(olCoverUrl(h.coverId, 'S'))}" alt="" loading="lazy">`
 								: '<span class="ph"></span>'
 						}<div><strong>${escapeHtml(h.title)}</strong><span>${escapeHtml(
 							[byline(h), h.year ? String(h.year) : ''].filter(Boolean).join(' · ')

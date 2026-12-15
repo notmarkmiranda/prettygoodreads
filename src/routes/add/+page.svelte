@@ -3,7 +3,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
 	import RatingSummary from '#lib/components/RatingSummary.svelte';
-	import { bookShareUrl, workIdFromKey } from '#lib/publicBook.ts';
+	import { bookShareUrl, refFromExternalId } from '#lib/publicBook.ts';
 	import { ratingKey, type RatingCounts } from '#lib/ratings.ts';
 	import { ratingCounts } from '#lib/data.ts';
 	import Alert from '@lostgradient/cinder/alert';
@@ -129,8 +129,8 @@
 	let shared = $state<string | null>(null);
 	let shareLink = $state('');
 	function shareResult(r: BookResult) {
-		const id = workIdFromKey(r.externalId);
-		const url = id ? bookShareUrl(id, location.origin) : null;
+		const ref = refFromExternalId(r.externalId);
+		const url = ref ? bookShareUrl(ref, location.origin) : null;
 		if (!url) return;
 		shareLink = '';
 		// Phones and tablets: the share sheet, with the link only (the preview card
@@ -306,7 +306,7 @@
 							<RatingSummary counts={resultRatings.get(r.externalId)} compact />
 						</span>
 					</button>
-					{#if workIdFromKey(r.externalId)}
+					{#if refFromExternalId(r.externalId)}
 						<button
 							type="button"
 							class="share"
