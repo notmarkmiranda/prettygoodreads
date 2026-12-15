@@ -16,7 +16,7 @@ import {
 	renderSearchPage,
 	toPublicBook,
 	type SearchHit
-} from '../src/lib/publicBook.ts';
+} from '../src/lib/publicBook';
 
 export const config = { runtime: 'edge' };
 
