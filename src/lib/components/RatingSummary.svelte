@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RATINGS, totalRatings, type RatingCounts } from '#lib/ratings.ts';
 
-	// Everyone's ratings of a book: "👍 4 · 😐 1 · 👎 0". Nothing when unrated.
+	// Everyone's ratings of a book: "😀 4 · 😐 1 · ☹️ 0". Nothing when unrated.
 	let {
 		counts,
 		label = false,
@@ -9,7 +9,7 @@
 	}: {
 		counts: RatingCounts | null | undefined;
 		label?: boolean;
-		/** Only the ratings someone gave, no zeros: "👍 2 · 👎 1". */
+		/** Only the ratings someone gave, no zeros: "😀 2 · ☹️ 1". */
 		compact?: boolean;
 	} = $props();
 	const shown = $derived(counts ? RATINGS.filter((r) => !compact || counts[r.value] > 0) : []);

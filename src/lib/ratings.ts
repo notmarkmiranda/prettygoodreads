@@ -1,5 +1,5 @@
 /**
- * Ratings: 👍 liked it, 😐 meh, 👎 didn't like it. Each copy of a book has its
+ * Ratings: 😀 liked it, 😐 meh, ☹️ didn't like it. Each copy of a book has its
  * own rating; everyone signed in can see the totals across readers (never who
  * gave which), through reading.rating_counts().
  */
@@ -7,9 +7,9 @@ export type Rating = 'up' | 'meh' | 'down';
 
 // Worst to best, left to right: thumbs up sits on the right.
 export const RATINGS: { value: Rating; emoji: string; label: string }[] = [
-	{ value: 'down', emoji: '👎', label: "Didn't like it" },
+	{ value: 'down', emoji: '☹️', label: "Didn't like it" },
 	{ value: 'meh', emoji: '😐', label: 'Meh' },
-	{ value: 'up', emoji: '👍', label: 'Liked it' }
+	{ value: 'up', emoji: '😀', label: 'Liked it' }
 ];
 
 export interface RatingCounts {
@@ -20,7 +20,7 @@ export interface RatingCounts {
 
 export const totalRatings = (c: RatingCounts | null | undefined) => (c ? c.up + c.meh + c.down : 0);
 
-/** Goodreads stars → a rating: 4–5 👍, 3 😐, 1–2 👎, 0 (unrated) → null. */
+/** Goodreads stars → a rating: 4–5 😀, 3 😐, 1–2 ☹️, 0 (unrated) → null. */
 export function goodreadsRating(stars: string | number | null | undefined): Rating | null {
 	const n = Math.round(Number(stars));
 	if (!Number.isFinite(n) || n <= 0) return null;
