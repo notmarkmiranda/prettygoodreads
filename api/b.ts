@@ -110,7 +110,11 @@ async function findOnGoogle(book: {
 	isbns: string[];
 }): Promise<GoogleVolume | null> {
 	try {
-		const req = google('/volumes', { q: googleQueryFor(book), maxResults: '5', printType: 'books' });
+		const req = google('/volumes', {
+			q: googleQueryFor(book),
+			maxResults: '5',
+			printType: 'books'
+		});
 		if (!req) return null;
 		let match = pickGoogleMatch(parseGoogleSearch(await req), book);
 		// The ISBN missed: one more try by title and author.
