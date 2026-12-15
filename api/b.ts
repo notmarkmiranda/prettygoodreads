@@ -21,7 +21,7 @@ import {
 export const config = { runtime: 'edge' };
 
 // A generic client name for Open Library; no personal details.
-const HEADERS = { 'User-Agent': 'GoodPages/1.0 (public book page)', Accept: 'application/json' };
+const HEADERS = { 'User-Agent': 'GoodPages/1.0 (+https://goodpages.app)', Accept: 'application/json' };
 const OL = 'https://openlibrary.org';
 
 const CACHE_OK = 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800';
