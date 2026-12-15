@@ -255,13 +255,13 @@
 			<div class="card-actions">
 				{#if s.startsIn !== null}
 					<Button
-						variant="secondary"
+						variant="primary"
 						size="lg"
 						label="Start today"
 						loading={finishing}
 						onclick={startToday}
 					/>
-					<Button variant="ghost" size="lg" href={`/book/${book.id}`} label="Edit" />
+					<Button variant="secondary" size="lg" href={`/book/${book.id}`} label="Edit" />
 				{:else}
 					<Button variant="primary" size="lg" label="Log progress" onclick={openLog} />
 					<Button
