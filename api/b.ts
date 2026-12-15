@@ -21,7 +21,10 @@ import {
 export const config = { runtime: 'edge' };
 
 // A generic client name for Open Library; no personal details.
-const HEADERS = { 'User-Agent': 'GoodPages/1.0 (+https://goodpages.app)', Accept: 'application/json' };
+const HEADERS = {
+	'User-Agent': 'GoodPages/1.0 (+https://goodpages.app)',
+	Accept: 'application/json'
+};
 const OL = 'https://openlibrary.org';
 
 const CACHE_OK = 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800';
@@ -48,7 +51,12 @@ class NotFound extends Error {}
 async function getJson(path: string): Promise<unknown> {
 	const res = await fetch(`${OL}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(6000) });
 	if (res.status === 404) throw new NotFound(path);
-	if (!res.ok) throw new Error(`Open Library ${res.status} for ${path.split('?')[0]}`);
+	if (!res.ok) {
+		const hint = `${res.headers.get('server') ?? ''} ${(await res.text().catch(() => '')).slice(0, 160)}`;
+		throw new Error(
+			`Open Library ${res.status} for ${path.split('?')[0]}: ${hint.replace(/\s+/g, ' ')}`
+		);
+	}
 	return res.json();
 }
 
@@ -89,7 +97,10 @@ export default async function handler(req: Request): Promise<Response> {
 			// The search index has the first-published year; a failure here isn't fatal.
 			getJson(`/search.json?${searchParams}`)
 				.then((j) => parseSearch(j)[0] ?? null)
-				.catch((): SearchHit | null => null)
+				.catch((e): SearchHit | null => {
+					console.error('public book page: search fallback failed', String(e));
+					return null;
+				})
 		]);
 		const work = parseWork(workJson);
 		if (!work) return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
