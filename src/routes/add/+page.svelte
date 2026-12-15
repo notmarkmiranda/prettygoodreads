@@ -133,10 +133,11 @@
 		const url = id ? bookShareUrl(id, location.origin) : null;
 		if (!url) return;
 		shareLink = '';
-		if (navigator.share) {
-			navigator
-				.share({ title: r.title, text: r.author ? `${r.title} by ${r.author}` : r.title, url })
-				.catch(() => {}); // closed the sheet
+		// Phones and tablets: the share sheet, with the link only (the preview card
+		// shows the title and cover; extra text ends up pasted in front of the link).
+		// Computers: just copy it.
+		if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+			navigator.share({ url }).catch(() => {}); // closed the sheet
 			return;
 		}
 		navigator.clipboard
