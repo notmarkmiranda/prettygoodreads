@@ -141,20 +141,16 @@
 		box-shadow: 0 0 0 2px var(--cinder-surface-canvas);
 		transition:
 			margin 0.2s ease,
-			opacity 0.2s ease,
-			transform 0.2s ease;
+			opacity 0.2s ease;
 	}
-	/* Closed: the top chip in front and full colour, the others peeking behind. */
+	/* Closed: three same-size chips, the top one in front, the others peeking behind. */
 	.stacked:not(.open) button {
-		transform: scale(0.9);
-		border-color: var(--cinder-border-strong);
 		background: var(--cinder-surface-raised);
 	}
 	.stacked:not(.open) button:not(.top) > span {
 		opacity: 0.45;
 	}
 	.stacked:not(.open) button.top {
-		transform: none;
 		background: var(--cinder-surface-canvas);
 	}
 	.stacked:not(.open) button.top.on {
