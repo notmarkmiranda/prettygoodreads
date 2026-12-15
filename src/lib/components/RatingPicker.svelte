@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RATINGS, type Rating } from '#lib/ratings.ts';
 
-	// 👎 / 😐 / 👍 for one of your books. Tap the chosen one again to clear it.
+	// ☹️ / 😐 / 😀 for one of your books. Tap the chosen one again to clear it.
 	// `stacked`: the three circles overlap like a stack (your rating on top) and
 	// fan out when tapped; picking one saves it and stacks them again.
 	let {
@@ -20,7 +20,7 @@
 	let open = $state(false);
 	let root = $state<HTMLElement | null>(null);
 	const expanded = $derived(!stacked || open);
-	// On top of the stack: your rating, or 👍 when you haven't rated.
+	// On top of the stack: your rating, or 😀 when you haven't rated.
 	const top = $derived(value ?? 'up');
 	// Closed: the top chip moves to the front (right); the other two peek out behind it.
 	const order = (r: Rating) =>

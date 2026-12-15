@@ -234,7 +234,7 @@
 			<Checkbox
 				id="fill-ratings"
 				label={`Add ratings to ${rated.length} ${rated.length === 1 ? 'book' : 'books'} you already imported`}
-				description="Goodreads stars become 👍 (4–5), 😐 (3) or 👎 (1–2). Ratings you set in the app are kept. Everyone sees rating totals, never who gave which."
+				description="Goodreads stars become 😀 (4–5), 😐 (3) or ☹️ (1–2). Ratings you set in the app are kept. Everyone sees rating totals, never who gave which."
 				bind:checked={fillRatings}
 			/>
 		{/if}
@@ -249,7 +249,7 @@
 
 		<p class="muted note">
 			Goodreads has no daily progress, so these books come in without logs. Finished books count
-			toward books finished, not pages or days. Star ratings come in as 👍 / 😐 / 👎; reviews aren't
+			toward books finished, not pages or days. Star ratings come in as 😀 / 😐 / ☹️; reviews aren't
 			imported.
 		</p>
 

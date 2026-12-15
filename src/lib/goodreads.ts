@@ -2,7 +2,7 @@
  * Goodreads library import (My Books → Import and export → Export Library).
  * Goodreads has had no public API since 2020; the CSV export is the supported path.
  *
- * Shelves map to statuses; star ratings become 👍 / 😐 / 👎 (src/lib/ratings.ts).
+ * Shelves map to statuses; star ratings become 😀 / 😐 / ☹️ (src/lib/ratings.ts).
  * Reviews and notes are deliberately ignored.
  * Goodreads has no daily progress, so imported books arrive without logs.
  */
