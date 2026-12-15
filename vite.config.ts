@@ -41,7 +41,9 @@ export default defineConfig({
 				generateSW: {
 					globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
 					// Browser-only SPA: nothing is prerendered, so the plugin's default prerendered/ glob is empty.
-					globStrict: false
+					globStrict: false,
+					// Public book pages and functions are served by Vercel, not the app shell.
+					navigateFallbackDenylist: [/^\/b(\/|$)/, /^\/api\//]
 				}
 			}
 		)
