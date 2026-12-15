@@ -193,6 +193,14 @@ describe('mergeResults', () => {
 		expect(out).toHaveLength(1);
 		expect(out[0]).toMatchObject({ coverUrl: 'ol.jpg', pages: 320, isbn: ISBN });
 	});
+	it('keeps the Google volume ID on a merged duplicate, for sharing', () => {
+		const out = mergeResults(
+			[r('Grit', 'Angela Duckworth', { externalId: '/works/OL17816155W' })],
+			[r('Grit', 'Angela Duckworth', { externalId: 'google:abcdefghijkl' })]
+		);
+		expect(out).toHaveLength(1);
+		expect(out[0]).toMatchObject({ externalId: '/works/OL17816155W', googleId: 'abcdefghijkl' });
+	});
 	it('keeps same-titled books by different authors apart', () => {
 		expect(
 			mergeResults([r('Situated', 'Lucy Suchman')], [r('Situated', 'Angela Duckworth')])

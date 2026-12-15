@@ -16,6 +16,7 @@ import {
 	parseWork,
 	pickGoogleMatch,
 	refFromExternalId,
+	shareRefFor,
 	renderBookPage,
 	renderErrorPage,
 	renderSearchPage,
@@ -110,6 +111,25 @@ describe('work IDs', () => {
 		);
 		expect(bookShareUrl({ source: 'ol', id: '../admin' }, ORIGIN)).toBeNull();
 		expect(bookShareUrl({ source: 'google', id: 'a/b' }, ORIGIN)).toBeNull();
+	});
+
+	it('shares the Google volume first, else the Open Library work', () => {
+		expect(shareRefFor({ externalId: '/works/OL45804W', googleId: 'zyTCAlFPjgYC' })).toEqual({
+			source: 'google',
+			id: 'zyTCAlFPjgYC'
+		});
+		expect(shareRefFor({ externalId: '/works/OL45804W' })).toEqual({
+			source: 'ol',
+			id: 'OL45804W'
+		});
+		expect(shareRefFor({ externalId: '/works/OL45804W', googleId: 'bad id' })).toEqual({
+			source: 'ol',
+			id: 'OL45804W'
+		});
+		expect(shareRefFor({ externalId: 'google:zyTCAlFPjgYC' })).toEqual({
+			source: 'google',
+			id: 'zyTCAlFPjgYC'
+		});
 	});
 
 	it('parses /b/ slugs, splitting on the first dash only', () => {

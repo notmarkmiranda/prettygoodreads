@@ -3,7 +3,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
 	import RatingSummary from '#lib/components/RatingSummary.svelte';
-	import { bookShareUrl, refFromExternalId } from '#lib/publicBook.ts';
+	import { bookShareUrl, shareRefFor } from '#lib/publicBook.ts';
 	import { ratingKey, type RatingCounts } from '#lib/ratings.ts';
 	import { ratingCounts } from '#lib/data.ts';
 	import Alert from '@lostgradient/cinder/alert';
@@ -129,7 +129,7 @@
 	let shared = $state<string | null>(null);
 	let shareLink = $state('');
 	function shareResult(r: BookResult) {
-		const ref = refFromExternalId(r.externalId);
+		const ref = shareRefFor(r);
 		const url = ref ? bookShareUrl(ref, location.origin) : null;
 		if (!url) return;
 		shareLink = '';
@@ -306,7 +306,7 @@
 							<RatingSummary counts={resultRatings.get(r.externalId)} compact />
 						</span>
 					</button>
-					{#if refFromExternalId(r.externalId)}
+					{#if shareRefFor(r)}
 						<button
 							type="button"
 							class="share"
