@@ -5,8 +5,10 @@
 	"buildCommand": "npm run build",
 	"outputDirectory": "build",
 	"rewrites": [
+		{ "source": "/b/:id", "destination": "/api/b?id=:id" },
+		{ "source": "/b", "destination": "/api/b" },
 		{
-			"source": "/((?!_app/|icons/|sw\\.js|workbox-|manifest\\.webmanifest|favicon\\.svg|robots\\.txt).*)",
+			"source": "/((?!_app/|icons/|api/|sw\\.js|workbox-|manifest\\.webmanifest|favicon\\.svg|robots\\.txt).*)",
 			"destination": "/index.html"
 		}
 	],

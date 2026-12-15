@@ -3,6 +3,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
 	import RatingSummary from '#lib/components/RatingSummary.svelte';
+	import { bookShareUrl, workIdFromKey } from '#lib/publicBook.ts';
 	import { ratingKey, type RatingCounts } from '#lib/ratings.ts';
 	import { ratingCounts } from '#lib/data.ts';
 	import Alert from '@lostgradient/cinder/alert';
@@ -120,6 +121,33 @@
 				resultRatings = new Map(rs.map((r, i) => [r.externalId, cs[i]]));
 			})
 			.catch(() => {});
+	}
+
+	// Share a search result's public page (/b/<work ID>). On phones the share
+	// sheet; otherwise copy the link. Both start inside the tap (no await first),
+	// which browsers require.
+	let shared = $state<string | null>(null);
+	let shareLink = $state('');
+	function shareResult(r: BookResult) {
+		const id = workIdFromKey(r.externalId);
+		const url = id ? bookShareUrl(id, location.origin) : null;
+		if (!url) return;
+		shareLink = '';
+		if (navigator.share) {
+			navigator
+				.share({ title: r.title, text: r.author ? `${r.title} by ${r.author}` : r.title, url })
+				.catch(() => {}); // closed the sheet
+			return;
+		}
+		navigator.clipboard
+			.writeText(url)
+			.then(() => {
+				shared = r.externalId;
+				setTimeout(() => {
+					if (shared === r.externalId) shared = null;
+				}, 2000);
+			})
+			.catch(() => (shareLink = url)); // no clipboard access: show it to copy by hand
 	}
 
 	// The picked edition's ISBN, saved with the book (helps later matching).
@@ -263,8 +291,8 @@
 	{#if !searching}
 		<ul class="results">
 			{#each results as r (r.externalId)}
-				<li>
-					<button type="button" onclick={() => pick(r)}>
+				<li class="result">
+					<button type="button" class="pick" onclick={() => pick(r)}>
 						{#if r.coverUrl}
 							<img class="cover" src={r.coverUrl} alt="" loading="lazy" />
 						{:else}
@@ -277,9 +305,28 @@
 							<RatingSummary counts={resultRatings.get(r.externalId)} compact />
 						</span>
 					</button>
+					{#if workIdFromKey(r.externalId)}
+						<button
+							type="button"
+							class="share"
+							aria-label={`Share ${r.title}`}
+							onclick={() => shareResult(r)}
+						>
+							{shared === r.externalId ? 'Copied' : 'Share'}
+						</button>
+					{/if}
 				</li>
 			{/each}
 		</ul>
+		{#if shareLink}
+			<p class="share-link">
+				Copy this link: <input
+					readonly
+					value={shareLink}
+					onfocus={(e) => e.currentTarget.select()}
+				/>
+			</p>
+		{/if}
 	{/if}
 
 	<Button variant="secondary" size="lg" fullWidth label="Enter manually" onclick={() => open()} />
@@ -295,6 +342,37 @@
 		list-style: none;
 		display: grid;
 		gap: 0.25rem;
+	}
+	.result {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	.results .share {
+		flex: none;
+		width: auto;
+		padding: 0.375rem 0.875rem;
+		border: 1px solid var(--cinder-border-muted);
+		border-radius: 999px;
+		font-size: var(--cinder-text-sm);
+		font-weight: 600;
+	}
+	.share-link {
+		display: grid;
+		gap: 0.25rem;
+		font-size: var(--cinder-text-sm);
+	}
+	.share-link input {
+		font: inherit;
+		padding: 0.375rem 0.5rem;
+		border: 1px solid var(--cinder-border-muted);
+		border-radius: 0.375rem;
+		background: var(--cinder-surface-raised);
+		color: inherit;
+	}
+	.results .pick {
+		flex: 1;
+		min-width: 0;
 	}
 	.results button {
 		display: flex;
