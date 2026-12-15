@@ -48,7 +48,7 @@ class NotFound extends Error {}
 async function getJson(path: string): Promise<unknown> {
 	const res = await fetch(`${OL}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(6000) });
 	if (res.status === 404) throw new NotFound(path);
-	if (!res.ok) throw new Error(`Open Library ${res.status}`);
+	if (!res.ok) throw new Error(`Open Library ${res.status} for ${path.split('?')[0]}`);
 	return res.json();
 }
 
@@ -69,7 +69,8 @@ export default async function handler(req: Request): Promise<Response> {
 			});
 			const hits = parseSearch(await getJson(`/search.json?${params}`));
 			return html(renderSearchPage(q, hits, origin), 200, 'public, max-age=60, s-maxage=3600');
-		} catch {
+		} catch (e) {
+			console.error('public book search: Open Library failed', String(e));
 			return html(renderErrorPage(origin, "Couldn't search right now"), 503, CACHE_ERROR);
 		}
 	}
@@ -111,6 +112,7 @@ export default async function handler(req: Request): Promise<Response> {
 		if (e instanceof NotFound) {
 			return html(renderErrorPage(origin, 'Book not found'), 404, CACHE_NOT_FOUND);
 		}
+		console.error('public book page: Open Library failed', id, String(e));
 		return html(renderErrorPage(origin, "Couldn't load this book"), 503, CACHE_ERROR);
 	}
 }
