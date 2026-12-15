@@ -72,6 +72,73 @@ body {
 	box-shadow: inset 0 3px 0 var(--cinder-accent-solid);
 }
 
+/* Top bar for wide screens (hidden on phones, which keep the bottom tabs). */
+.topnav {
+	display: none;
+}
+
+@media (min-width: 48rem) {
+	.tabs {
+		display: none;
+	}
+	.app.with-tabs {
+		padding-bottom: 2rem;
+	}
+	.topnav {
+		display: block;
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		background: var(--cinder-surface-canvas);
+		border-bottom: 1px solid var(--cinder-border-faint);
+	}
+	/* Below the View as banner when it's showing. */
+	.view-as + .topnav {
+		top: 2.75rem;
+	}
+	.topnav-in {
+		display: flex;
+		gap: 1.5rem;
+		align-items: center;
+		max-width: 40rem;
+		height: 3.5rem;
+		margin: 0 auto;
+		padding: 0 1rem;
+	}
+	.topnav .brand {
+		margin-right: auto;
+		color: inherit;
+		font-weight: 800;
+		font-size: 1.05rem;
+		text-decoration: none;
+	}
+	.topnav nav {
+		display: flex;
+		gap: 1.5rem;
+		align-self: stretch;
+	}
+	.topnav nav a {
+		display: flex;
+		align-items: center;
+		border-bottom: 2px solid transparent;
+		color: var(--cinder-text-muted);
+		font-weight: 600;
+		font-size: 0.95rem;
+		text-decoration: none;
+	}
+	.topnav nav a:hover {
+		color: var(--cinder-text-default);
+	}
+	.topnav nav a[aria-current='page'] {
+		color: var(--cinder-accent-text);
+		border-bottom-color: var(--cinder-accent-solid);
+	}
+	/* The top bar has Library and Settings, so the page-level links aren't needed. */
+	.desktop-hidden {
+		display: none !important;
+	}
+}
+
 .page-title {
 	margin: 0 0 1rem;
 	font-size: 1.5rem;
