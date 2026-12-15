@@ -89,6 +89,12 @@
 
 	// No Add book while viewing someone's library (read-only).
 	const shownTabs = $derived(viewAs.target ? tabs.filter((t) => t.href !== '/add') : tabs);
+	// Wide screens get a top bar instead of the bottom tabs, with room for Library and Settings.
+	const topLinks = $derived([
+		...shownTabs,
+		{ href: '/library', label: 'Library' },
+		...(viewAs.target ? [] : [{ href: '/settings', label: 'Settings' }])
+	]);
 
 	const isActive = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
@@ -105,6 +111,18 @@
 			<Button size="sm" variant="secondary" label="Exit" onclick={exitViewAs} />
 		</div>
 	{/if}
+	<header class="topnav">
+		<div class="topnav-in">
+			<a class="brand" href="/">Good Pages</a>
+			<nav aria-label="Main">
+				{#each topLinks as link (link.href)}
+					<a href={link.href} aria-current={isActive(link.href) ? 'page' : undefined}>
+						{link.label}
+					</a>
+				{/each}
+			</nav>
+		</div>
+	</header>
 	<main class="app with-tabs" class:viewing={!!viewAs.target}>
 		{#if viewAs.target && writeOnly(page.url.pathname)}
 			<p class="muted blocked">

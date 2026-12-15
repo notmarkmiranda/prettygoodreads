@@ -72,7 +72,7 @@
 
 <header class="bar">
 	<h1 class="page-title">Currently reading</h1>
-	<nav class="bar-links" aria-label="More">
+	<nav class="bar-links desktop-hidden" aria-label="More">
 		<Button variant="ghost" size="sm" href="/library" label="Library" />
 		<span class="write-only">
 			<Button variant="ghost" size="sm" href="/settings" label="Settings" />
