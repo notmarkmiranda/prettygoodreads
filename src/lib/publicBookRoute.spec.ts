@@ -88,8 +88,7 @@ describe('/b handler', () => {
 							title: 'Fantastic Mr Fox',
 							author_name: ['Roald Dahl'],
 							first_publish_year: 1970,
-							cover_i: 6498519,
-							first_sentence: ['Down in the valley there were three farms.']
+							cover_i: 6498519
 						}
 					]
 				})
@@ -99,7 +98,8 @@ describe('/b handler', () => {
 		expect(res.headers.get('Cache-Control')).toContain('s-maxage=3600');
 		const html = await res.text();
 		expect(html).toContain('<meta property="og:title" content="Fantastic Mr Fox by Roald Dahl">');
-		expect(html).toContain('Down in the valley there were three farms.');
+		expect(html).toContain('By Roald Dahl. First published 1970');
+		expect(html).not.toContain('class="desc"');
 	});
 
 	it('redirects a merged work to its new ID', async () => {

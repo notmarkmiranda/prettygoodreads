@@ -168,15 +168,13 @@ describe('meta tags and pages', () => {
 	});
 
 	it('builds the page from the search index alone when the work record is unavailable', () => {
-		const hit = parseSearch({
-			docs: [{ ...SEARCH.docs[0], first_sentence: ['Down in the valley there were three farms.'] }]
-		})[0];
+		const hit = parseSearch(SEARCH)[0];
 		expect(toPublicBook('OL45804W', null, [], hit)).toEqual({
 			id: 'OL45804W',
 			title: 'Fantastic Mr Fox',
 			authors: ['Roald Dahl'],
 			year: 1970,
-			description: 'Down in the valley there were three farms.',
+			description: '',
 			coverId: 6498519
 		});
 		expect(toPublicBook('OL45804W', null, [], null)).toBeNull();

@@ -144,12 +144,12 @@ export interface SearchHit {
 	authors: string[];
 	year: number | null;
 	coverId: number | null;
-	/** The book's first sentence, when the index has one: a short description stand-in. */
-	firstSentence: string;
 }
 
 /** Search fields the book page and /b?q= ask for. */
-export const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i,first_sentence';
+// Not first_sentence: Open Library mixes it up across editions (Fantastic Mr Fox
+// came back with a line from Charlie and the Chocolate Factory).
+export const SEARCH_FIELDS = 'key,title,author_name,first_publish_year,cover_i';
 
 /** search.json → works with a valid ID (used for the year/authors fallback and /b?q=). */
 export function parseSearch(json: unknown): SearchHit[] {
@@ -166,11 +166,7 @@ export function parseSearch(json: unknown): SearchHit[] {
 				? d.author_name.filter((a): a is string => typeof a === 'string')
 				: [],
 			year: typeof d.first_publish_year === 'number' ? d.first_publish_year : null,
-			coverId: typeof d.cover_i === 'number' && d.cover_i > 0 ? d.cover_i : null,
-			firstSentence: cleanDescription(
-				Array.isArray(d.first_sentence) ? d.first_sentence[0] : d.first_sentence,
-				300
-			)
+			coverId: typeof d.cover_i === 'number' && d.cover_i > 0 ? d.cover_i : null
 		});
 	}
 	return hits;
@@ -209,7 +205,7 @@ export function toPublicBook(
 		title,
 		authors: authors.length ? authors : (hit?.authors.slice(0, 3) ?? []),
 		year: hit?.year ?? work?.firstPublishYear ?? null,
-		description: work?.description || hit?.firstSentence || '',
+		description: work?.description ?? '',
 		coverId: work?.coverId ?? hit?.coverId ?? null
 	};
 }

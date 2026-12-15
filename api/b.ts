@@ -59,6 +59,24 @@ async function getJson(path: string): Promise<unknown> {
 	return res.json();
 }
 
+/**
+ * The work record. /works/<id>.json is refused to some hosting networks, so
+ * fall back to the older /api/get lookup, which returns the same record.
+ */
+async function getWorkRecord(id: string): Promise<unknown> {
+	try {
+		return await getJson(`/works/${id}.json`);
+	} catch (e) {
+		if (e instanceof NotFound) throw e;
+		const res = (await getJson(`/api/get?key=/works/${id}`)) as {
+			status?: string;
+			result?: unknown;
+		};
+		if (res?.status !== 'ok') throw new NotFound(id);
+		return res.result;
+	}
+}
+
 export default async function handler(req: Request): Promise<Response> {
 	const url = new URL(req.url);
 	const origin = url.origin;
@@ -92,7 +110,7 @@ export default async function handler(req: Request): Promise<Response> {
 				console.error('public book page: search failed', id, String(e));
 				return 'error';
 			}),
-		getJson(`/works/${id}.json`)
+		getWorkRecord(id)
 			.then((j): ParsedWork | null => parseWork(j))
 			.catch((e): 'missing' | 'error' => {
 				if (e instanceof NotFound) return 'missing';
