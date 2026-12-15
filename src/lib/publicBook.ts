@@ -37,6 +37,17 @@ export function workIdFromKey(key: string | null | undefined): string | null {
 	return isWorkId(id) ? id : null;
 }
 
+/**
+ * The ref to share for a search result: its Google Books volume when it has one
+ * (Google first), else its Open Library work.
+ */
+export function shareRefFor(result: { externalId: string; googleId?: string }): BookRef | null {
+	if (result.googleId && GOOGLE_ID.test(result.googleId)) {
+		return { source: 'google', id: result.googleId };
+	}
+	return refFromExternalId(result.externalId);
+}
+
 /** A search result's externalId ("/works/OL…W" or "google:…") → its ref, or null. */
 export function refFromExternalId(externalId: string | null | undefined): BookRef | null {
 	const work = workIdFromKey(externalId);

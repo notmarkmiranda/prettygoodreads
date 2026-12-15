@@ -25,6 +25,8 @@ export function mergeResults(primary: BookResult[], backup: BookResult[]): BookR
 		dup.coverUrl ??= b.coverUrl;
 		dup.pages ??= b.pages;
 		dup.isbn ??= b.isbn;
+		// Keep Google's ID, so the book can be shared as a Google link (see publicBook.ts).
+		if (b.externalId.startsWith('google:')) dup.googleId ??= b.externalId.slice('google:'.length);
 		if (b.subjects?.length) dup.subjects = [...(dup.subjects ?? []), ...b.subjects];
 		if (b.categories?.length) dup.categories = [...(dup.categories ?? []), ...b.categories];
 	}

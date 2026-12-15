@@ -14,6 +14,8 @@ export interface BookResult {
 	subjects?: string[];
 	/** Google Books categories ("Fiction / Science Fiction / General"). */
 	categories?: string[];
+	/** The same book's Google Books volume ID, when a Google result merged into this one. */
+	googleId?: string;
 }
 
 interface Doc {
