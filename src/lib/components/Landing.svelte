@@ -17,6 +17,15 @@
 		scrollTo({ top: 0 });
 	}
 
+	// Real covers for the illustration, by Open Library cover ID (not rate-limited like
+	// ISBN lookups). The warm block behind each image shows if a cover fails to load.
+	const cover = (id: number) => `https://covers.openlibrary.org/b/id/${id}-M.jpg`;
+	const upNext = [
+		{ title: 'The Overstory', cover: 8758252 },
+		{ title: 'Piranesi', cover: 10226290 },
+		{ title: 'Braiding Sweetgrass', cover: 7281575 }
+	];
+
 	const features = [
 		{
 			icon: '✍️',
@@ -95,7 +104,7 @@
 			<div class="mock" aria-hidden="true">
 				<div class="mock-card">
 					<div class="mock-head">
-						<div class="cover"></div>
+						<img class="cover" src={cover(240973)} alt="" width="52" height="78" />
 						<div>
 							<p class="mock-title">Bird by Bird</p>
 							<p class="mock-author">Anne Lamott</p>
@@ -117,9 +126,13 @@
 				<div class="mock-card small">
 					<p class="mock-label">Up next</p>
 					<ol>
-						<li>The Overstory</li>
-						<li>Piranesi</li>
-						<li>Braiding Sweetgrass</li>
+						{#each upNext as b, i (b.title)}
+							<li>
+								<span class="rank">{i + 1}</span>
+								<img src={cover(b.cover)} alt="" width="28" height="42" />
+								<span>{b.title}</span>
+							</li>
+						{/each}
 					</ol>
 				</div>
 			</div>
@@ -288,9 +301,12 @@
 	}
 	.cover {
 		width: 3.25rem;
+		height: auto;
 		aspect-ratio: 2 / 3;
+		object-fit: cover;
 		border-radius: 0.3rem;
 		background: linear-gradient(160deg, #c9763f, #7a3e1d);
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
 		flex: none;
 	}
 	.mock-title {
@@ -370,11 +386,30 @@
 		font-size: 0.9rem;
 	}
 	.mock ol {
+		list-style: none;
 		margin: 0;
-		padding-inline-start: 1.2rem;
-		color: var(--cinder-text-muted);
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
 		font-size: 0.9rem;
-		line-height: 1.7;
+	}
+	.mock li {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.mock li img {
+		width: 1.75rem;
+		height: auto;
+		aspect-ratio: 2 / 3;
+		object-fit: cover;
+		border-radius: 0.2rem;
+		background: var(--cinder-surface-inset);
+	}
+	.rank {
+		width: 1rem;
+		color: var(--cinder-text-muted);
+		font-variant-numeric: tabular-nums;
 	}
 
 	h2 {
