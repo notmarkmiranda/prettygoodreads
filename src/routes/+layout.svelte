@@ -97,14 +97,23 @@
 		...(viewAs.target ? [] : [{ href: '/settings', label: 'Settings' }])
 	]);
 
+	// The installed home-screen app, where signed-out people skip the pitch and sign in.
+	const installed =
+		typeof window !== 'undefined' &&
+		(matchMedia('(display-mode: standalone)').matches ||
+			(navigator as Navigator & { standalone?: boolean }).standalone === true);
+
 	const isActive = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
 </script>
 
 {#if !auth.ready}
 	<div class="center"><Spinner label="Loading" /></div>
-{:else if !auth.session && page.url.pathname === '/'}
-	<Landing />
+{:else if page.url.pathname === '/about' || (!auth.session && page.url.pathname === '/')}
+	<Landing
+		signedIn={!!auth.session}
+		skipToSignIn={!auth.session && installed && page.url.pathname === '/'}
+	/>
 {:else if !auth.session}
 	<main class="app"><SignIn /></main>
 {:else}

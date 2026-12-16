@@ -155,6 +155,8 @@
 		<Button variant="secondary" label="Sign out" onclick={signOut} />
 	</section>
 
+	<p class="muted about"><a href="/about">About Good Pages</a> · the page new visitors see</p>
+
 	<!-- Which build this phone is running; the app caches itself for offline use. -->
 	<p class="muted version">Version {buildLabel}</p>
 {/if}
