@@ -15,6 +15,18 @@
 			if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' });
 		</script>
 		<title>Good Pages</title>
+		<meta
+			name="description"
+			content="A calm reading tracker for your phone. Log your page in a tap, see today’s target, and always know what you’re reading next."
+		/>
+		<meta property="og:title" content="Good Pages" />
+		<meta
+			property="og:description"
+			content="A calm reading tracker for your phone. Log your page in a tap, see today’s target, and always know what you’re reading next."
+		/>
+		<meta property="og:image" content="https://goodpages.app/icons/icon-512.png" />
+		<meta property="og:url" content="https://goodpages.app/" />
+		<meta name="twitter:card" content="summary" />
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
