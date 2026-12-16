@@ -2,13 +2,17 @@
 	import { CONTACT_EMAIL } from '#lib/config.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
 
-	// Marketing page for signed-out visitors to the home page. "Sign in" swaps in the
-	// sign-in form in place (no route change, so it works offline from the app shell).
+	// Marketing page: the home page for signed-out visitors, and /about for everyone.
+	// "Sign in" swaps in the sign-in form in place (no route change, so it works offline
+	// from the app shell). Signed-in readers get "Open Good Pages" instead.
+	let { signedIn = false, skipToSignIn = false }: { signedIn?: boolean; skipToSignIn?: boolean } =
+		$props();
+
+	let signingIn = $state(false);
 	// Someone opening the installed app already knows what it is: go straight to sign-in.
-	const installed =
-		matchMedia('(display-mode: standalone)').matches ||
-		(navigator as Navigator & { standalone?: boolean }).standalone === true;
-	let signingIn = $state(installed);
+	$effect.pre(() => {
+		if (skipToSignIn) signingIn = true;
+	});
 
 	const inviteHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Good Pages invite')}`;
 
@@ -84,7 +88,11 @@
 				<img src="/icons/icon-192.png" alt="" width="32" height="32" />
 				Good Pages
 			</span>
-			<button type="button" class="link" onclick={showSignIn}>Sign in</button>
+			{#if signedIn}
+				<a class="link" href="/">Open Good Pages</a>
+			{:else}
+				<button type="button" class="link" onclick={showSignIn}>Sign in</button>
+			{/if}
 		</header>
 
 		<section class="hero">
@@ -95,8 +103,12 @@
 					target, and always know what you’re reading next.
 				</p>
 				<div class="ctas">
-					<a class="btn primary" href={inviteHref}>Request an invite</a>
-					<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
+					{#if signedIn}
+						<a class="btn primary" href="/">Open Good Pages</a>
+					{:else}
+						<a class="btn primary" href={inviteHref}>Request an invite</a>
+						<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
+					{/if}
 				</div>
 				<p class="fine">Invite-only for now. Free, no ads.</p>
 			</div>
@@ -163,8 +175,12 @@
 			<h2>Ready for your next good page?</h2>
 			<p>Good Pages is invite-only while it grows. Ask for a spot and we’ll set you up.</p>
 			<div class="ctas centered">
-				<a class="btn primary" href={inviteHref}>Request an invite</a>
-				<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
+				{#if signedIn}
+					<a class="btn primary" href="/">Open Good Pages</a>
+				{:else}
+					<a class="btn primary" href={inviteHref}>Request an invite</a>
+					<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
+				{/if}
 			</div>
 		</section>
 
@@ -206,6 +222,7 @@
 		cursor: pointer;
 	}
 	.link {
+		text-decoration: none;
 		background: none;
 		border: 0;
 		padding: 0.5rem 0.25rem;
