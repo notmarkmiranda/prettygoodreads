@@ -14,6 +14,7 @@
 	import { page } from '$app/state';
 	import { auth, startAuth } from '#lib/auth.svelte.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
+	import Landing from '#lib/components/Landing.svelte';
 	import UndoToast from '#lib/components/UndoToast.svelte';
 	import { applyViewedSettings, loadSettings, resetSettings } from '#lib/settings.svelte.ts';
 	import { resumeMatchingIfStalled } from '#lib/matchClient.ts';
@@ -102,6 +103,8 @@
 
 {#if !auth.ready}
 	<div class="center"><Spinner label="Loading" /></div>
+{:else if !auth.session && page.url.pathname === '/'}
+	<Landing />
 {:else if !auth.session}
 	<main class="app"><SignIn /></main>
 {:else}
