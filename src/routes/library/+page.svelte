@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { oneRow } from '#lib/oneRow.ts';
 	import SearchField from '@lostgradient/cinder/search-field';
 	import Button from '@lostgradient/cinder/button';
 	import Alert from '@lostgradient/cinder/alert';
@@ -105,13 +106,8 @@
 	];
 	const counts = $derived(tagged ? filterCounts(tagged) : null);
 	const tags = $derived(books ? tagCounts(books) : []);
-	const TAGS_SHOWN = 12;
-	const visibleTags = $derived(
-		allTags || tags.length <= TAGS_SHOWN
-			? tags
-			: // Keep the chosen tag visible even if it's not in the top few.
-				[...tags.slice(0, TAGS_SHOWN), ...tags.filter((t, i) => i >= TAGS_SHOWN && t.tag === tag)]
-	);
+	// Collapsed, the tag and recommender rows show one line of chips (see oneRow).
+	const visibleTags = $derived(tags);
 	const shown = $derived(books ? libraryList(books, filter, query, tag, by, rated) : []);
 
 	// Everyone's ratings for the books on screen, fetched as rows come into the list.
@@ -153,17 +149,7 @@
 	}
 
 	const recommenders = $derived(books ? recommenderCounts(books) : []);
-	const BY_SHOWN = 8;
-	const visibleBy = $derived(
-		allBy || recommenders.length <= BY_SHOWN
-			? recommenders
-			: [
-					...recommenders.slice(0, BY_SHOWN),
-					...recommenders.filter(
-						(r, i) => i >= BY_SHOWN && !!by && recommenderKey(r.name) === recommenderKey(by)
-					)
-				]
-	);
+	const visibleBy = $derived(recommenders);
 </script>
 
 <a class="back" href="/">← Reading</a>
@@ -200,7 +186,12 @@
 
 	{#if tags.length}
 		<p class="row-label">Tags</p>
-		<div class="filters tags" role="group" aria-label="Tag">
+		<div
+			class="filters tags"
+			role="group"
+			aria-label="Tag"
+			use:oneRow={{ collapsed: !allTags, key: `${tags.length}|${tag}` }}
+		>
 			{#each visibleTags as t (t.tag)}
 				<button
 					type="button"
@@ -211,7 +202,7 @@
 					#{t.tag} <span class="count">{t.count}</span>
 				</button>
 			{/each}
-			{#if tags.length > TAGS_SHOWN}
+			{#if tags.length > 1}
 				<button type="button" class="chip more" onclick={() => (allTags = !allTags)}>
 					{allTags ? 'Fewer tags' : `All ${tags.length} tags`}
 				</button>
@@ -239,7 +230,12 @@
 
 	{#if recommenders.length}
 		<p class="row-label">Recommended by</p>
-		<div class="filters tags" role="group" aria-label="Recommended by">
+		<div
+			class="filters tags"
+			role="group"
+			aria-label="Recommended by"
+			use:oneRow={{ collapsed: !allBy, key: `${recommenders.length}|${by}` }}
+		>
 			{#each visibleBy as r (r.name)}
 				<button
 					type="button"
@@ -250,7 +246,7 @@
 					{r.name} <span class="count">{r.count}</span>
 				</button>
 			{/each}
-			{#if recommenders.length > BY_SHOWN}
+			{#if recommenders.length > 1}
 				<button type="button" class="chip more" onclick={() => (allBy = !allBy)}>
 					{allBy ? 'Fewer' : `All ${recommenders.length}`}
 				</button>
@@ -357,6 +353,9 @@
 	}
 	.chip.tag {
 		border-style: dashed;
+	}
+	:global(.chip[hidden]) {
+		display: none;
 	}
 	.chip.more {
 		color: var(--cinder-accent-text);

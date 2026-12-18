@@ -188,54 +188,58 @@
 		<ul class="users">
 			{#each users as u (u.user_id)}
 				<li class="user">
-					<div class="who">
-						<strong class="email">{u.email}</strong>
-						<span class="seen">Last seen {timeAgo(u.last_seen)}</span>
-						<span class="muted">
-							Joined {formatDate(u.joined_on)} · Last log {lastLogged(u).toLowerCase()}
-						</span>
-					</div>
-					<dl class="nums">
-						<div>
-							<dt>Reading</dt>
-							<dd>{u.reading}</dd>
+					<details>
+						<summary>
+							<strong class="email">{u.email}</strong>
+							<span class="seen">{timeAgo(u.last_seen)}</span>
+						</summary>
+						<div class="body">
+							<span class="muted joined">
+								Joined {formatDate(u.joined_on)} · Last log {lastLogged(u).toLowerCase()}
+							</span>
+							<dl class="nums">
+								<div>
+									<dt>Reading</dt>
+									<dd>{u.reading}</dd>
+								</div>
+								<div>
+									<dt>Finished</dt>
+									<dd>{u.finished}</dd>
+								</div>
+								<div>
+									<dt>Up next</dt>
+									<dd>{u.up_next}</dd>
+								</div>
+								<div>
+									<dt>Logs</dt>
+									<dd>{u.logs}</dd>
+								</div>
+								<div>
+									<dt>Days, 30d</dt>
+									<dd>{u.days_logged_30d}</dd>
+								</div>
+								<div>
+									<dt>Pages, 30d</dt>
+									<dd>{u.pages_30d.toLocaleString()}</dd>
+								</div>
+								<div>
+									<dt>Holds</dt>
+									<dd>{u.library_holds ? 'On' : 'Off'}</dd>
+								</div>
+							</dl>
+							{#if u.user_id !== auth.session?.user.id}
+								<div class="actions">
+									<Button
+										variant="danger"
+										size="sm"
+										label="Spoof"
+										loading={opening === u.user_id}
+										onclick={() => actAsUser(u)}
+									/>
+								</div>
+							{/if}
 						</div>
-						<div>
-							<dt>Finished</dt>
-							<dd>{u.finished}</dd>
-						</div>
-						<div>
-							<dt>Up next</dt>
-							<dd>{u.up_next}</dd>
-						</div>
-						<div>
-							<dt>Logs</dt>
-							<dd>{u.logs}</dd>
-						</div>
-						<div>
-							<dt>Days, 30d</dt>
-							<dd>{u.days_logged_30d}</dd>
-						</div>
-						<div>
-							<dt>Pages, 30d</dt>
-							<dd>{u.pages_30d.toLocaleString()}</dd>
-						</div>
-						<div>
-							<dt>Holds</dt>
-							<dd>{u.library_holds ? 'On' : 'Off'}</dd>
-						</div>
-					</dl>
-					{#if u.user_id !== auth.session?.user.id}
-						<div class="actions">
-							<Button
-								variant="danger"
-								size="sm"
-								label="Spoof"
-								loading={opening === u.user_id}
-								onclick={() => actAsUser(u)}
-							/>
-						</div>
-					{/if}
+					</details>
 				</li>
 			{/each}
 		</ul>
@@ -278,26 +282,56 @@
 		padding: 0;
 		list-style: none;
 	}
-	.user {
-		display: grid;
-		gap: 0.75rem;
-		padding: 1rem;
+	/* One bordered table of users: a row per person (email, last seen), tap to open. */
+	.users {
+		gap: 0;
 		border: 1px solid var(--cinder-border-muted);
 		border-radius: 0.75rem;
 		background: var(--cinder-surface-raised);
+		overflow: hidden;
 	}
-	.who {
+	.user + .user {
+		border-top: 1px solid var(--cinder-border-muted);
+	}
+	summary {
 		display: grid;
-		gap: 0.25rem;
+		grid-template-columns: 1fr auto auto;
+		gap: 0.75rem;
+		align-items: center;
+		min-height: 3rem;
+		padding: 0.5rem 1rem;
+		cursor: pointer;
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary::after {
+		content: '';
+		width: 0.5rem;
+		height: 0.5rem;
+		border-right: 2px solid var(--cinder-text-muted);
+		border-bottom: 2px solid var(--cinder-text-muted);
+		transform: rotate(45deg);
+		transition: transform 0.15s;
+	}
+	details[open] summary::after {
+		transform: rotate(-135deg);
+	}
+	.body {
+		display: grid;
+		gap: 0.75rem;
+		padding: 0 1rem 1rem;
 	}
 	.email {
 		overflow-wrap: anywhere;
 	}
 	.seen {
 		font-size: var(--cinder-text-sm);
-		font-weight: 600;
+		color: var(--cinder-text-muted);
+		white-space: nowrap;
 	}
-	.who .muted {
+	.joined {
 		font-size: var(--cinder-text-sm);
 	}
 	.nums {
