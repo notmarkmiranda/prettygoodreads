@@ -191,3 +191,27 @@ body {
 .blocked {
 	padding: 2rem 0;
 }
+
+/* Acting as someone (full read and write): unmistakably red. */
+.view-as.acting {
+	background: #c62828;
+	border-bottom-color: #8e1b1b;
+	color: #fff;
+}
+.topnav.acting {
+	background: #c62828;
+	border-bottom-color: #8e1b1b;
+}
+.topnav.acting .brand,
+.topnav.acting nav a,
+.topnav.acting nav a:hover {
+	color: rgb(255 255 255 / 0.85);
+}
+.topnav.acting nav a[aria-current='page'] {
+	color: #fff;
+	border-bottom-color: #fff;
+}
+/* Keep the Exit button whole on narrow screens; the message wraps instead. */
+.view-as > :last-child {
+	flex: none;
+}
