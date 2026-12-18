@@ -197,13 +197,6 @@
 						{#if !u.allow_admin_view}
 							<span class="muted hint">View as is off (they can turn it on in Settings)</span>
 						{/if}
-						<Button
-							variant="danger"
-							size="sm"
-							label="Act as (can edit)"
-							disabled={opening === u.user_id}
-							onclick={() => actAsUser(u)}
-						/>
 					{/if}
 				</li>
 			{/each}
