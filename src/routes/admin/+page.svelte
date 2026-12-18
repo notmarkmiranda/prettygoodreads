@@ -9,6 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { startViewAs } from '#lib/viewAs.svelte.ts';
+	import { startActAs } from '#lib/actAs.svelte.ts';
 	import { applyViewedSettings } from '#lib/settings.svelte.ts';
 
 	// Owner-only usage overview. Access is enforced by reading.admin_stats(), which
@@ -84,6 +85,21 @@
 		} catch (e) {
 			viewError = `Couldn't open ${u.email}: ${(e as Error).message}`;
 		} finally {
+			opening = null;
+		}
+	}
+
+	// Full read-and-write session as them (admin only; the function checks).
+	async function actAsUser(u: UserStats) {
+		if (!confirm(`Sign in as ${u.email}? Anything you change is saved to their library.`)) return;
+		opening = u.user_id;
+		viewError = '';
+		try {
+			await startActAs({ userId: u.user_id, email: u.email });
+			// Full reload so nothing of yours stays in memory.
+			location.assign('/');
+		} catch (e) {
+			viewError = `Couldn't act as ${u.email}: ${(e as Error).message}`;
 			opening = null;
 		}
 	}
@@ -171,6 +187,13 @@
 						{:else}
 							<span class="muted hint">View as is off (they can turn it on in Settings)</span>
 						{/if}
+						<Button
+							variant="danger"
+							size="sm"
+							label="Act as (can edit)"
+							disabled={opening === u.user_id}
+							onclick={() => actAsUser(u)}
+						/>
 					{/if}
 				</li>
 			{/each}

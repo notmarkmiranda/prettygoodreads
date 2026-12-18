@@ -19,6 +19,7 @@
 	import { applyViewedSettings, loadSettings, resetSettings } from '#lib/settings.svelte.ts';
 	import { resumeMatchingIfStalled } from '#lib/matchClient.ts';
 	import { startViewAs, stopViewAs, viewAs } from '#lib/viewAs.svelte.ts';
+	import { actAs, clearActAs, isActingAs, stopActAs } from '#lib/actAs.svelte.ts';
 	import { goto } from '$app/navigation';
 	import Button from '@lostgradient/cinder/button';
 	import { onMount } from 'svelte';
@@ -35,11 +36,26 @@
 		startAppUpdates();
 		// Coming back to the app counts as being seen (throttled in touchLastSeen).
 		const onVisible = () => {
-			if (document.visibilityState === 'visible' && auth.session) touchLastSeen();
+			if (document.visibilityState === 'visible' && auth.session && !acting) touchLastSeen();
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		return () => document.removeEventListener('visibilitychange', onVisible);
 	});
+
+	// Acting as someone: a real session as them (see src/lib/actAs.svelte.ts).
+	const acting = $derived(isActingAs(auth.session));
+	// The borrowed session ended some other way (expired, signed out): forget it.
+	$effect(() => {
+		if (auth.ready && actAs.current && !acting && auth.session?.user.id !== actAs.current.userId)
+			clearActAs();
+	});
+	let exiting = $state(false);
+	async function exitActAs() {
+		exiting = true;
+		await stopActAs();
+		// Full reload so nothing of theirs stays in memory.
+		location.assign('/admin');
+	}
 
 	// Per-user settings (library holds flag) load once signed in, reset on sign-out.
 	$effect(() => {
@@ -55,7 +71,7 @@
 					}
 				} else {
 					resumeMatchingIfStalled();
-					touchLastSeen();
+					if (!acting) touchLastSeen();
 				}
 			});
 		else if (auth.ready) {
@@ -117,13 +133,18 @@
 {:else if !auth.session}
 	<main class="app"><SignIn /></main>
 {:else}
-	{#if viewAs.target}
+	{#if acting && actAs.current}
+		<div class="view-as acting" role="status">
+			<span>Acting as <strong>{actAs.current.email}</strong> · changes are real</span>
+			<Button size="sm" variant="secondary" label="Exit" loading={exiting} onclick={exitActAs} />
+		</div>
+	{:else if viewAs.target}
 		<div class="view-as" role="status">
 			<span>Viewing <strong>{viewAs.target.email}</strong> · read-only</span>
 			<Button size="sm" variant="secondary" label="Exit" onclick={exitViewAs} />
 		</div>
 	{/if}
-	<header class="topnav">
+	<header class="topnav" class:acting>
 		<div class="topnav-in">
 			<a class="brand" href="/">Good Pages</a>
 			<nav aria-label="Main">
