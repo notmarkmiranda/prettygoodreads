@@ -6,6 +6,8 @@
 	import { formatDate, timeAgo } from '#lib/format.ts';
 	import { localToday, daysBetween } from '#lib/progress.ts';
 	import Button from '@lostgradient/cinder/button';
+	import Input from '@lostgradient/cinder/input';
+	import { supabase } from '#lib/supabase.ts';
 	import { goto } from '$app/navigation';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { startViewAs } from '#lib/viewAs.svelte.ts';
@@ -37,26 +39,28 @@
 	let denied = $state(false);
 	let error = $state('');
 
-	db()
-		.rpc('admin_stats')
-		.then(({ data, error: e }) => {
-			if (e) {
-				if (e.code === '42501' || /not authorized/i.test(e.message)) denied = true;
-				else error = e.message;
-				return;
-			}
-			users = (data as Record<string, unknown>[]).map((r) => ({
-				...(r as unknown as UserStats),
-				books: Number(r.books),
-				reading: Number(r.reading),
-				finished: Number(r.finished),
-				up_next: Number(r.up_next),
-				abandoned: Number(r.abandoned),
-				logs: Number(r.logs),
-				days_logged_30d: Number(r.days_logged_30d),
-				pages_30d: Number(r.pages_30d)
-			}));
-		});
+	const loadStats = () =>
+		db()
+			.rpc('admin_stats')
+			.then(({ data, error: e }) => {
+				if (e) {
+					if (e.code === '42501' || /not authorized/i.test(e.message)) denied = true;
+					else error = e.message;
+					return;
+				}
+				users = (data as Record<string, unknown>[]).map((r) => ({
+					...(r as unknown as UserStats),
+					books: Number(r.books),
+					reading: Number(r.reading),
+					finished: Number(r.finished),
+					up_next: Number(r.up_next),
+					abandoned: Number(r.abandoned),
+					logs: Number(r.logs),
+					days_logged_30d: Number(r.days_logged_30d),
+					pages_30d: Number(r.pages_30d)
+				}));
+			});
+	loadStats();
 
 	const today = localToday();
 	const activeIn = (u: UserStats, days: number) =>
@@ -74,6 +78,45 @@
 	);
 
 	// Read-only View as; only offered to people who turned it on in their Settings.
+	// Add someone by email: the reading-add-user function (owner only) creates the
+	// account if needed, with no email sent, and makes it a Good Pages user.
+	let newEmail = $state('');
+	let adding = $state(false);
+	let addResult = $state<{ ok: boolean; text: string } | null>(null);
+	async function addUser(e: SubmitEvent) {
+		e.preventDefault();
+		const email = newEmail.trim();
+		if (!email.includes('@')) {
+			addResult = { ok: false, text: 'Enter an email address.' };
+			return;
+		}
+		adding = true;
+		addResult = null;
+		try {
+			const { data, error } = await supabase.functions.invoke('reading-add-user', {
+				body: { email }
+			});
+			if (error) {
+				const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+				throw new Error(body?.error ?? error.message);
+			}
+			const status = (data as { status: string }).status;
+			addResult = {
+				ok: true,
+				text:
+					status === 'already'
+						? `${email} already has Good Pages.`
+						: `Added ${email}. They can sign in at goodpages.app with an emailed code.`
+			};
+			newEmail = '';
+			await loadStats();
+		} catch (err) {
+			addResult = { ok: false, text: `Couldn't add ${email}: ${(err as Error).message}` };
+		} finally {
+			adding = false;
+		}
+	}
+
 	let viewError = $state('');
 	let opening = $state<string | null>(null);
 	async function viewAsUser(u: UserStats) {
@@ -131,6 +174,29 @@
 		/>
 		<StatisticGroup.Statistic label="Pages, last 30 days" value={totals.pages30} />
 	</StatisticGroup>
+
+	<section>
+		<h2>Add someone</h2>
+		<form class="add" onsubmit={addUser}>
+			<Input
+				id="add-email"
+				type="email"
+				label="Email"
+				bind:value={newEmail}
+				autocomplete="off"
+				inputmode="email"
+				required
+			/>
+			<Button type="submit" variant="primary" loading={adding} label="Add user" />
+		</form>
+		<p class="muted note">
+			No email is sent. Tell them to sign in at goodpages.app with this address; they'll get a
+			6-digit code.
+		</p>
+		{#if addResult}
+			<Alert variant={addResult.ok ? 'success' : 'danger'}>{addResult.text}</Alert>
+		{/if}
+	</section>
 
 	<section>
 		<h2>Users</h2>
@@ -224,6 +290,15 @@
 	h2 {
 		margin: 0;
 		font-size: 1.1rem;
+	}
+	.add {
+		display: grid;
+		gap: 0.75rem;
+		justify-items: start;
+		max-width: 26rem;
+	}
+	.add > :global(:first-child) {
+		justify-self: stretch;
 	}
 	.users {
 		display: grid;
