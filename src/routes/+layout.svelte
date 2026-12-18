@@ -45,9 +45,10 @@
 	// Acting as someone: a real session as them (see src/lib/actAs.svelte.ts).
 	const acting = $derived(isActingAs(auth.session));
 	// The borrowed session ended some other way (expired, signed out): forget it.
+	// Only on a real sign-out: while Act as starts, the record is saved a moment
+	// before the session switches, and clearing it then left no red bar or Exit.
 	$effect(() => {
-		if (auth.ready && actAs.current && !acting && auth.session?.user.id !== actAs.current.userId)
-			clearActAs();
+		if (auth.ready && actAs.current && !auth.session) clearActAs();
 	});
 	let exiting = $state(false);
 	async function exitActAs() {
