@@ -8,11 +8,8 @@
 	import Button from '@lostgradient/cinder/button';
 	import Input from '@lostgradient/cinder/input';
 	import { supabase } from '#lib/supabase.ts';
-	import { goto } from '$app/navigation';
 	import { auth } from '#lib/auth.svelte.ts';
-	import { startViewAs } from '#lib/viewAs.svelte.ts';
 	import { startActAs } from '#lib/actAs.svelte.ts';
-	import { applyViewedSettings } from '#lib/settings.svelte.ts';
 
 	// Owner-only usage overview. Access is enforced by reading.admin_stats(), which
 	// refuses anyone not in reading.admins; this page only displays what it returns.
@@ -119,22 +116,9 @@
 
 	let viewError = $state('');
 	let opening = $state<string | null>(null);
-	async function viewAsUser(u: UserStats) {
-		opening = u.user_id;
-		viewError = '';
-		try {
-			applyViewedSettings(await startViewAs({ userId: u.user_id, email: u.email }));
-			await goto('/');
-		} catch (e) {
-			viewError = `Couldn't open ${u.email}: ${(e as Error).message}`;
-		} finally {
-			opening = null;
-		}
-	}
-
 	// Full read-and-write session as them (admin only; the function checks).
 	async function actAsUser(u: UserStats) {
-		if (!confirm(`Sign in as ${u.email}? Anything you change is saved to their library.`)) return;
+		if (!confirm(`Spoof ${u.email}? Anything you change is saved to their library.`)) return;
 		opening = u.user_id;
 		viewError = '';
 		try {
@@ -142,7 +126,7 @@
 			// Full reload so nothing of yours stays in memory.
 			location.assign('/');
 		} catch (e) {
-			viewError = `Couldn't act as ${u.email}: ${(e as Error).message}`;
+			viewError = `Couldn't spoof ${u.email}: ${(e as Error).message}`;
 			opening = null;
 		}
 	}
@@ -243,34 +227,21 @@
 					</dl>
 					{#if u.user_id !== auth.session?.user.id}
 						<div class="actions">
-							{#if u.allow_admin_view}
-								<Button
-									variant="secondary"
-									size="sm"
-									label="View as · read-only"
-									loading={opening === u.user_id}
-									onclick={() => viewAsUser(u)}
-								/>
-							{/if}
 							<Button
 								variant="danger"
 								size="sm"
-								label="Act as · can edit"
-								disabled={opening === u.user_id}
+								label="Spoof"
+								loading={opening === u.user_id}
 								onclick={() => actAsUser(u)}
 							/>
 						</div>
-						{#if !u.allow_admin_view}
-							<span class="muted hint">View as is off (they can turn it on in Settings)</span>
-						{/if}
 					{/if}
 				</li>
 			{/each}
 		</ul>
 		<p class="muted note">
-			Counts only. Book titles and reading details stay private unless someone turns on admin
-			viewing in their Settings, which allows a read-only View as. Lists people who have opened Good
-			Pages, not every account in the shared Supabase project.
+			Spoof signs you in as that person (changes are real) until you press Exit in the red bar.
+			Lists people who have opened Good Pages, not every account in the shared Supabase project.
 		</p>
 	</section>
 {/if}
@@ -340,9 +311,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-	}
-	.hint {
-		font-size: var(--cinder-text-sm);
 	}
 	.nums dt {
 		font-size: var(--cinder-text-xs);
