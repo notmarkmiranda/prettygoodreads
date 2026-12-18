@@ -13,6 +13,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 const reading = () => admin.schema('reading');
@@ -54,11 +55,19 @@ Deno.serve(async (req) => {
 	if (!UUID.test(target)) return json({ error: 'Missing user' }, 400);
 	if (target === caller.user.id) return json({ error: "That's you" }, 400);
 
-	const { data: isAdmin } = await reading()
+	// Also on the admin list. Read with the caller's own sign-in (RLS shows them
+	// their own admins row); the service role has no grant on reading.admins.
+	const asCaller = createClient(SUPABASE_URL, ANON_KEY, {
+		auth: { persistSession: false },
+		global: { headers: { Authorization: `Bearer ${token}` } }
+	});
+	const { data: isAdmin, error: adminError } = await asCaller
+		.schema('reading')
 		.from('admins')
 		.select('user_id')
 		.eq('user_id', caller.user.id)
 		.maybeSingle();
+	if (adminError) console.error(`act-as: admin check failed: ${adminError.message}`);
 	if (!isAdmin) return json({ error: 'Not authorized' }, 403);
 
 	// Only Good Pages users (the auth project is shared with another app).
