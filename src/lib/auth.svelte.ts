@@ -37,6 +37,7 @@ export async function verifyCode(email: string, token: string) {
 	if (error) throw error;
 }
 
+/** Sign out on this device only; the account stays signed in on its other devices. */
 export async function signOut() {
-	await supabase.auth.signOut();
+	await supabase.auth.signOut({ scope: 'local' });
 }
