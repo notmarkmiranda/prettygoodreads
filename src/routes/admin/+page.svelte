@@ -176,24 +176,27 @@
 						</div>
 					</dl>
 					{#if u.user_id !== auth.session?.user.id}
-						{#if u.allow_admin_view}
+						<div class="actions">
+							{#if u.allow_admin_view}
+								<Button
+									variant="secondary"
+									size="sm"
+									label="View as · read-only"
+									loading={opening === u.user_id}
+									onclick={() => viewAsUser(u)}
+								/>
+							{/if}
 							<Button
-								variant="secondary"
+								variant="danger"
 								size="sm"
-								label="View as (read-only)"
-								loading={opening === u.user_id}
-								onclick={() => viewAsUser(u)}
+								label="Act as · can edit"
+								disabled={opening === u.user_id}
+								onclick={() => actAsUser(u)}
 							/>
-						{:else}
+						</div>
+						{#if !u.allow_admin_view}
 							<span class="muted hint">View as is off (they can turn it on in Settings)</span>
 						{/if}
-						<Button
-							variant="danger"
-							size="sm"
-							label="Act as (can edit)"
-							disabled={opening === u.user_id}
-							onclick={() => actAsUser(u)}
-						/>
 					{/if}
 				</li>
 			{/each}
@@ -256,6 +259,12 @@
 		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
 		gap: 0.75rem;
 		margin: 0;
+	}
+	/* Buttons sized to their labels, side by side (wrapping on narrow screens). */
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 	.hint {
 		font-size: var(--cinder-text-sm);
