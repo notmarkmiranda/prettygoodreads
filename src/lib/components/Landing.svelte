@@ -513,9 +513,24 @@
 		padding: 0.5rem;
 	}
 
-	@media (min-width: 48rem) {
+	/* Two columns from 40rem (640 pt): tablets in portrait (an iPad mini is 744 pt wide,
+	   a foldable about the same) get the side-by-side hero, not the phone stack. */
+	@media (min-width: 40rem) {
 		.hero {
-			grid-template-columns: 1.15fr 1fr;
+			grid-template-columns: 1.1fr 1fr;
+			gap: 2rem;
+			padding-block: 3rem;
+		}
+		h1 {
+			font-size: clamp(2rem, 5.2vw, 3.25rem);
+		}
+		.mock {
+			justify-self: end;
+		}
+	}
+	@media (min-width: 64rem) {
+		.hero {
+			gap: 3rem;
 			padding-block: 4rem;
 		}
 	}
