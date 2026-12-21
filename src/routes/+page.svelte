@@ -12,6 +12,10 @@
 	import { localToday } from '#lib/progress.ts';
 	import RatingPicker from '#lib/components/RatingPicker.svelte';
 	import { setRating } from '#lib/data.ts';
+	import { goto } from '$app/navigation';
+	import { viewing } from '#lib/viewAs.svelte.ts';
+	import { actAs } from '#lib/actAs.svelte.ts';
+	import { welcomeDone } from '#lib/onboarding.ts';
 	import type { Rating } from '#lib/ratings.ts';
 
 	let books = $state<Book[] | null>(null);
@@ -24,6 +28,9 @@
 			const reading = all.filter((b) => b.status === 'reading');
 			progress = byBook(await listProgress(reading.map((b) => b.id)));
 			books = all;
+			// A brand-new, empty library gets the welcome flow once (never when viewing or acting as someone).
+			if (all.length === 0 && !welcomeDone() && !viewing() && !actAs.current)
+				await goto('/welcome', { replaceState: true });
 		} catch (e) {
 			error = (e as Error).message;
 		}

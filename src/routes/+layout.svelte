@@ -120,6 +120,9 @@
 		(matchMedia('(display-mode: standalone)').matches ||
 			(navigator as Navigator & { standalone?: boolean }).standalone === true);
 
+	// The welcome flow runs full-bleed, without the tab bar or top nav.
+	const bare = $derived(page.url.pathname === '/welcome');
+
 	const isActive = (href: string) =>
 		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
 </script>
@@ -145,19 +148,21 @@
 			<Button size="sm" variant="secondary" label="Exit" onclick={exitViewAs} />
 		</div>
 	{/if}
-	<header class="topnav" class:acting>
-		<div class="topnav-in">
-			<a class="brand" href="/">Good Pages</a>
-			<nav aria-label="Main">
-				{#each topLinks as link (link.href)}
-					<a href={link.href} aria-current={isActive(link.href) ? 'page' : undefined}>
-						{link.label}
-					</a>
-				{/each}
-			</nav>
-		</div>
-	</header>
-	<main class="app with-tabs" class:viewing={!!viewAs.target}>
+	{#if !bare}
+		<header class="topnav" class:acting>
+			<div class="topnav-in">
+				<a class="brand" href="/">Good Pages</a>
+				<nav aria-label="Main">
+					{#each topLinks as link (link.href)}
+						<a href={link.href} aria-current={isActive(link.href) ? 'page' : undefined}>
+							{link.label}
+						</a>
+					{/each}
+				</nav>
+			</div>
+		</header>
+	{/if}
+	<main class="app" class:with-tabs={!bare} class:viewing={!!viewAs.target}>
 		{#if viewAs.target && writeOnly(page.url.pathname)}
 			<p class="muted blocked">
 				This screen makes changes, so it's not available while viewing someone's library.
@@ -168,9 +173,11 @@
 		{/if}
 	</main>
 	<UndoToast />
-	<nav class="tabs" aria-label="Main">
-		{#each shownTabs as tab (tab.href)}
-			<a href={tab.href} aria-current={isActive(tab.href) ? 'page' : undefined}>{tab.label}</a>
-		{/each}
-	</nav>
+	{#if !bare}
+		<nav class="tabs" aria-label="Main">
+			{#each shownTabs as tab (tab.href)}
+				<a href={tab.href} aria-current={isActive(tab.href) ? 'page' : undefined}>{tab.label}</a>
+			{/each}
+		</nav>
+	{/if}
 {/if}
