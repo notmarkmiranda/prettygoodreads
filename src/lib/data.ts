@@ -314,6 +314,34 @@ export async function clearRatings(ids: string[]): Promise<void> {
 	}
 }
 
+/**
+ * Add tags and fill an empty "Recommended by" on books already in the app (a
+ * Goodreads re-import). The rows already hold the merged tags; a recommender is
+ * only written where the field is still empty. Returns how many books changed.
+ */
+export async function updateBooksMeta(
+	rows: { id: string; tags?: string[]; referred_by?: string }[]
+): Promise<number> {
+	assertWritable();
+	let changed = 0;
+	for (let i = 0; i < rows.length; i += 8) {
+		const results = await Promise.all(
+			rows.slice(i, i + 8).map(async (r) => {
+				const patch: { tags?: string[]; referred_by?: string } = {};
+				if (r.tags) patch.tags = r.tags;
+				if (r.referred_by) patch.referred_by = r.referred_by;
+				let q = db().from('books').update(patch).eq('id', r.id);
+				if (!r.tags && r.referred_by) q = q.is('referred_by', null);
+				const { data, error } = await q.select('id');
+				if (error) throw new Error(error.message);
+				return data?.length ?? 0;
+			})
+		);
+		changed += results.reduce((a, b) => a + b, 0);
+	}
+	return changed;
+}
+
 /** Delete many books by id (undoing an import). */
 export async function deleteBooks(ids: string[]): Promise<void> {
 	assertWritable();

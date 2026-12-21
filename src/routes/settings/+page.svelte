@@ -8,6 +8,7 @@
 	import { auth, signOut } from '#lib/auth.svelte.ts';
 	import Input from '@lostgradient/cinder/input';
 	import { cleanName, nameFromEmail } from '#lib/names.ts';
+	import { FEEDBACK_HREF } from '#lib/config.ts';
 	import { version } from '$app/env';
 
 	let error = $state('');
@@ -136,6 +137,15 @@
 			<Button href="/import" variant="secondary" label="Import from Goodreads" />
 			<Button href="/match" variant="secondary" label="Match books" />
 			<Button href="/stats#backup" variant="ghost" label="Export CSV" />
+		</div>
+	</section>
+
+	<section>
+		<h2>Feedback</h2>
+		<p class="muted">Something annoying, confusing or missing? Tell me, I read every note.</p>
+		<div class="row">
+			<Button href={FEEDBACK_HREF} variant="secondary" label="Send feedback" />
+			<Button href="/welcome" variant="ghost" label="Welcome tour" />
 		</div>
 	</section>
 

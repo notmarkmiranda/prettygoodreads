@@ -8,6 +8,7 @@
  */
 import type { ISODate } from './progress.ts';
 import { goodreadsRating, type Rating } from './ratings.ts';
+import { normalizeTag, normalizeTags } from './tags.ts';
 
 export type ImportStatus = 'finished' | 'reading' | 'up_next' | 'abandoned';
 
@@ -23,6 +24,8 @@ export interface GoodreadsBook {
 	dateAdded: ISODate | null;
 	/** From "My Rating" (stars); null when unrated. */
 	rating: Rating | null;
+	/** Your own shelves on top of the three built-in ones (and the exclusive shelf). */
+	shelves: string[];
 }
 
 /** Minimal RFC 4180 CSV parser (quoted fields, commas and newlines inside quotes). */
@@ -80,6 +83,132 @@ export function shelfStatus(shelf: string): ImportStatus | null {
 	return null;
 }
 
+const BUILTIN_SHELVES = new Set(['to-read', 'currently-reading', 'read']);
+const PARKED = /(paused|on.?hold|\bhold\b|backlog|later|queue|someday|maybe)/i;
+
+/** Where books on a shelf we don't know should go by default: sorted by name, else skipped. */
+export function guessShelfStatus(shelf: string): ImportStatus | 'skip' {
+	return shelfStatus(shelf) ?? (PARKED.test(shelf) ? 'up_next' : 'skip');
+}
+
+/** Other "exclusive" shelves in the file (e.g. started-but-paused), with their book counts. */
+export function unmappedShelves(
+	books: GoodreadsBook[]
+): { shelf: string; count: number; guess: ImportStatus | 'skip' }[] {
+	const m = new Map<string, number>();
+	for (const b of books) if (!b.status) m.set(b.shelf, (m.get(b.shelf) ?? 0) + 1);
+	return [...m]
+		.map(([shelf, count]) => ({ shelf, count, guess: guessShelfStatus(shelf) }))
+		.sort((a, b) => b.count - a.count || a.shelf.localeCompare(b.shelf));
+}
+
+/** Give books on unknown shelves the status chosen for that shelf ('skip' leaves them out). */
+export function applyShelfMap(
+	books: GoodreadsBook[],
+	map: Record<string, ImportStatus | 'skip'>
+): GoodreadsBook[] {
+	return books.map((b) => {
+		if (b.status) return b;
+		const to = map[b.shelf];
+		return to && to !== 'skip' ? { ...b, status: to } : b;
+	});
+}
+
+const SMALL_WORDS = /^[^aeiouy]{2}$/i; // "rj", "tw": initials rather than a word
+
+/**
+ * A person's name from a shelf kept for recommendations: rec-nate → Nate,
+ * rec-from-alex-albright → Alex Albright, rec-michael-c → Michael C.
+ * Null when the shelf isn't of that kind.
+ */
+export function recommenderFromShelf(shelf: string): string | null {
+	const m = shelf.trim().match(/^rec(?:ommended)?[-_](?:by[-_]|from[-_])?(.+)$/i);
+	if (!m) return null;
+	const words = m[1].split(/[-_\s]+/).filter(Boolean);
+	if (!words.length) return null;
+	return words
+		.map((w) =>
+			w.length === 1 || SMALL_WORDS.test(w)
+				? w.toUpperCase()
+				: w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+		)
+		.join(' ');
+}
+
+/** A shelf name as a tag: founding-fathers → "founding fathers". */
+export function shelfTag(shelf: string): string {
+	return normalizeTag(shelf.replace(/[-_]+/g, ' '));
+}
+
+export interface ShelfSummary {
+	/** Shelves read as a recommender's name, with that name filled in (editable). */
+	recs: { shelf: string; name: string; count: number }[];
+	/** Every other shelf of yours. */
+	tags: { shelf: string; tag: string; count: number }[];
+}
+
+/** Your own shelves in the file, split into recommender shelves and topic shelves. */
+export function shelfSummary(books: GoodreadsBook[]): ShelfSummary {
+	const counts = new Map<string, number>();
+	for (const b of books) for (const sh of b.shelves) counts.set(sh, (counts.get(sh) ?? 0) + 1);
+	const out: ShelfSummary = { recs: [], tags: [] };
+	for (const [shelf, count] of counts) {
+		const name = recommenderFromShelf(shelf);
+		if (name) out.recs.push({ shelf, name, count });
+		else if (shelfTag(shelf)) out.tags.push({ shelf, tag: shelfTag(shelf), count });
+	}
+	out.recs.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+	out.tags.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+	return out;
+}
+
+/** What to carry over from shelves: which topic shelves become tags, and recommender names. */
+export interface ShelfChoices {
+	tagShelves: Set<string>;
+	/** shelf → name to show under "Recommended by" (shelves not here are ignored). */
+	recNames: Map<string, string>;
+}
+
+/** Tags and "Recommended by" for one book, from the shelves it's on. */
+export function bookExtras(
+	b: Pick<GoodreadsBook, 'shelves'>,
+	choices: ShelfChoices
+): { tags: string[]; referred_by: string | null } {
+	const tags = normalizeTags(b.shelves.filter((s) => choices.tagShelves.has(s)).map(shelfTag));
+	// The field holds one name; a book on several recommender shelves gets the first.
+	const rec = b.shelves.map((s) => choices.recNames.get(s)?.trim()).find(Boolean);
+	return { tags, referred_by: rec ? rec.slice(0, 200) : null };
+}
+
+/**
+ * Books already imported (by Goodreads ID) that this export can add tags or a
+ * recommender to. Tags are only added, and a recommender only fills an empty field.
+ */
+export function metaBackfill(
+	books: GoodreadsBook[],
+	existing: {
+		id: string;
+		external_id: string | null;
+		tags: string[];
+		referred_by: string | null;
+	}[],
+	choices: ShelfChoices
+): { id: string; tags?: string[]; referred_by?: string }[] {
+	const byId = new Map(existing.filter((b) => b.external_id).map((b) => [b.external_id!, b]));
+	const out: { id: string; tags?: string[]; referred_by?: string }[] = [];
+	for (const b of books) {
+		const have = b.goodreadsId ? byId.get(goodreadsExternalId(b.goodreadsId)) : undefined;
+		if (!have) continue;
+		const extra = bookExtras(b, choices);
+		const row: { id: string; tags?: string[]; referred_by?: string } = { id: have.id };
+		const merged = normalizeTags([...have.tags, ...extra.tags]);
+		if (merged.length > have.tags.length) row.tags = merged;
+		if (!have.referred_by && extra.referred_by) row.referred_by = extra.referred_by;
+		if (row.tags || row.referred_by) out.push(row);
+	}
+	return out;
+}
+
 export class GoodreadsFormatError extends Error {}
 
 /** Parse a Goodreads export. Throws GoodreadsFormatError if it isn't one. */
@@ -95,6 +224,7 @@ export function parseGoodreads(text: string): GoodreadsBook[] {
 		isbn13: col('isbn13'),
 		isbn: col('isbn'),
 		shelf: col('exclusive shelf'),
+		shelves: col('bookshelves'),
 		read: col('date read'),
 		added: col('date added'),
 		rating: col('my rating')
@@ -118,7 +248,18 @@ export function parseGoodreads(text: string): GoodreadsBook[] {
 				status: shelfStatus(shelf),
 				dateRead: goodreadsDate(r[idx.read]),
 				dateAdded: goodreadsDate(r[idx.added]),
-				rating: idx.rating < 0 ? null : goodreadsRating(r[idx.rating])
+				rating: idx.rating < 0 ? null : goodreadsRating(r[idx.rating]),
+				shelves:
+					idx.shelves < 0
+						? []
+						: [
+								...new Set(
+									(r[idx.shelves] ?? '')
+										.split(',')
+										.map((x) => x.trim())
+										.filter((x) => x && x !== shelf && !BUILTIN_SHELVES.has(x))
+								)
+							]
 			};
 		})
 		.filter((b) => b.title);
@@ -222,7 +363,11 @@ export function planImport(
 }
 
 /** Book row for the database. No goals, no logs; dates best-effort from Goodreads. */
-export function toBookRow(b: GoodreadsBook, today: ISODate) {
+export function toBookRow(
+	b: GoodreadsBook,
+	today: ISODate,
+	extras?: { tags: string[]; referred_by: string | null }
+) {
 	const status = b.status!;
 	const started =
 		status === 'reading'
@@ -246,7 +391,8 @@ export function toBookRow(b: GoodreadsBook, today: ISODate) {
 		goal_pace: null,
 		due_date: null,
 		// Only a read you finished or gave up on carries a rating.
-		rating: status === 'finished' || status === 'abandoned' ? b.rating : null
+		rating: status === 'finished' || status === 'abandoned' ? b.rating : null,
+		...(extras ? { tags: extras.tags, referred_by: extras.referred_by } : {})
 	};
 }
 

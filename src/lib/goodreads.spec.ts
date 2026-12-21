@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+	applyShelfMap,
+	bookExtras,
 	bookKey,
+	guessShelfStatus,
+	metaBackfill,
+	recommenderFromShelf,
+	shelfSummary,
+	shelfTag,
+	unmappedShelves,
 	goodreadsDate,
 	GoodreadsFormatError,
 	parseGoodreads,
@@ -205,5 +213,108 @@ describe('ratings', () => {
 		];
 		const withWager = [...books, { ...books[3], rating: 'down' as const }];
 		expect(ratingBackfill(withWager, existing)).toEqual([{ id: 'a', rating: 'up' }]);
+	});
+});
+
+// A smaller file with shelves of your own: topics, recommenders and a parked shelf.
+const SHELVES_CSV = `Book Id,Title,Author,My Rating,Number of Pages,Date Read,Date Added,Bookshelves,Exclusive Shelf
+1,Eager,Ben Goldfarb,0,320,,2026/12/01,"to-read, ux-books, rec-nate",to-read
+2,Piranesi,Susanna Clarke,5,272,2026/11/01,2026/10/01,"read, founding-fathers, rec-from-alex-albright",read
+3,The Dying Earth,Jack Vance,0,156,,2026/06/02,"rec-rj, started-but-paused",started-but-paused
+4,Some Book,Someone,0,100,,2026/06/03,"cookbooks",cookbooks
+`;
+
+describe('shelves', () => {
+	const books = parseGoodreads(SHELVES_CSV);
+
+	it('reads your own shelves, not the built-in or exclusive ones', () => {
+		expect(books[0].shelves).toEqual(['ux-books', 'rec-nate']);
+		expect(books[1].shelves).toEqual(['founding-fathers', 'rec-from-alex-albright']);
+		expect(books[2].shelves).toEqual(['rec-rj']);
+		expect(books[3].shelves).toEqual([]);
+	});
+
+	it('guesses where books on other exclusive shelves go', () => {
+		expect(guessShelfStatus('started-but-paused')).toBe('up_next');
+		expect(guessShelfStatus('on-hold')).toBe('up_next');
+		expect(guessShelfStatus('abandoned-2025')).toBe('abandoned');
+		expect(guessShelfStatus('cookbooks')).toBe('skip');
+		expect(unmappedShelves(books)).toEqual([
+			{ shelf: 'cookbooks', count: 1, guess: 'skip' },
+			{ shelf: 'started-but-paused', count: 1, guess: 'up_next' }
+		]);
+	});
+
+	it('applies the choice made for each unknown shelf', () => {
+		const mapped = applyShelfMap(books, { 'started-but-paused': 'reading', cookbooks: 'skip' });
+		expect(mapped.map((b) => b.status)).toEqual(['up_next', 'finished', 'reading', null]);
+		// Known shelves are never overridden.
+		expect(applyShelfMap(books, { 'to-read': 'finished' })[0].status).toBe('up_next');
+	});
+
+	it('turns recommender shelves into names', () => {
+		expect(recommenderFromShelf('rec-nate')).toBe('Nate');
+		expect(recommenderFromShelf('rec-from-alex-albright')).toBe('Alex Albright');
+		expect(recommenderFromShelf('rec-michael-c')).toBe('Michael C');
+		expect(recommenderFromShelf('rec-rj')).toBe('RJ');
+		expect(recommenderFromShelf('recommended-by-ana')).toBe('Ana');
+		expect(recommenderFromShelf('ux-books')).toBeNull();
+		expect(recommenderFromShelf('rec-')).toBeNull();
+	});
+
+	it('turns other shelves into tags', () => {
+		expect(shelfTag('founding-fathers')).toBe('founding fathers');
+		expect(shelfTag('ux_books')).toBe('ux books');
+	});
+
+	it('splits your shelves into recommenders and topics, most used first', () => {
+		expect(shelfSummary(books)).toEqual({
+			recs: [
+				{ shelf: 'rec-from-alex-albright', name: 'Alex Albright', count: 1 },
+				{ shelf: 'rec-nate', name: 'Nate', count: 1 },
+				{ shelf: 'rec-rj', name: 'RJ', count: 1 }
+			],
+			tags: [
+				{ shelf: 'founding-fathers', tag: 'founding fathers', count: 1 },
+				{ shelf: 'ux-books', tag: 'ux books', count: 1 }
+			]
+		});
+	});
+
+	const choices = {
+		tagShelves: new Set(['ux-books']),
+		recNames: new Map([
+			['rec-nate', 'Nate'],
+			['rec-rj', 'R. J.']
+		])
+	};
+
+	it('works out tags and recommender for a book, only for chosen shelves', () => {
+		expect(bookExtras(books[0], choices)).toEqual({ tags: ['ux books'], referred_by: 'Nate' });
+		expect(bookExtras(books[1], choices)).toEqual({ tags: [], referred_by: null });
+		expect(bookExtras(books[2], choices)).toEqual({ tags: [], referred_by: 'R. J.' });
+	});
+
+	it('carries them onto new book rows', () => {
+		const row = toBookRow(books[0], '2026-12-21', bookExtras(books[0], choices));
+		expect(row).toMatchObject({ tags: ['ux books'], referred_by: 'Nate' });
+		expect(toBookRow(books[0], '2026-12-21')).not.toHaveProperty('tags');
+	});
+
+	it('adds tags and fills an empty recommender on books imported earlier', () => {
+		const existing = [
+			// has the tag already, no recommender: only the recommender is added
+			{ id: 'a', external_id: 'goodreads:1', tags: ['ux books'], referred_by: null },
+			// has its own recommender: kept; gains the tag
+			{ id: 'b', external_id: 'goodreads:3', tags: ['sci-fi'], referred_by: 'Mike' },
+			// not in the file
+			{ id: 'c', external_id: 'goodreads:99', tags: [], referred_by: null }
+		];
+		const both = { ...choices, tagShelves: new Set(['ux-books', 'rec-rj']) };
+		expect(metaBackfill(books, existing, choices)).toEqual([{ id: 'a', referred_by: 'Nate' }]);
+		expect(metaBackfill(books, existing, both)).toEqual([
+			{ id: 'a', referred_by: 'Nate' },
+			{ id: 'b', tags: ['sci-fi', 'rec rj'] }
+		]);
 	});
 });
