@@ -38,7 +38,8 @@
 	},
 	"dependencies": {
 		"@lostgradient/cinder": "0.30.0",
-		"@supabase/supabase-js": "2.119.2"
+		"@supabase/supabase-js": "2.119.2",
+		"html-to-image": "2.3.2"
 	},
 	"engines": {
 		"node": ">=22"
