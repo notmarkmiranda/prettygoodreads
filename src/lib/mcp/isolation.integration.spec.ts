@@ -64,35 +64,39 @@ async function seed(r: Reader) {
 	const books = ok(
 		await db
 			.from('books')
-			.insert([
-				{
-					title: `${n} Finished`,
-					author: `Ann ${n}`,
-					total_pages: 200,
-					status: 'finished',
-					started_on: addDays(today, -20),
-					finished_on: addDays(today, -10),
-					isbn: n === 'Alpha' ? '9780000000002' : '9780000000019',
-					open_library_id: `/works/OL${n === 'Alpha' ? 1 : 2}W`,
-					tags: [n.toLowerCase()],
-					rating: 'up'
-				},
-				{
-					title: `${n} Reading`,
-					author: `Ann ${n}`,
-					total_pages: 300,
-					status: 'reading',
-					started_on: addDays(today, -5),
-					goal_type: 'date',
-					goal_date: addDays(today, 10),
-					due_date: addDays(today, 12)
-				},
-				{ title: `${n} Up Next`, author: `Ann ${n}`, status: 'up_next', hold_status: 'ready' },
-				// Only Alpha has Piranesi: search_candidates marks it for Alpha alone.
-				...(n === 'Alpha'
-					? [{ title: 'Piranesi', author: 'Susanna Clarke', status: 'abandoned' as const }]
-					: [])
-			])
+			.insert(
+				[
+					{
+						title: `${n} Finished`,
+						author: `Ann ${n}`,
+						total_pages: 200,
+						status: 'finished',
+						started_on: addDays(today, -20),
+						finished_on: addDays(today, -10),
+						isbn: n === 'Alpha' ? '9780000000002' : '9780000000019',
+						open_library_id: `/works/OL${n === 'Alpha' ? 1 : 2}W`,
+						tags: [n.toLowerCase()],
+						rating: 'up'
+					},
+					{
+						title: `${n} Reading`,
+						author: `Ann ${n}`,
+						total_pages: 300,
+						status: 'reading',
+						started_on: addDays(today, -5),
+						goal_type: 'date',
+						goal_date: addDays(today, 10),
+						due_date: addDays(today, 12)
+					},
+					{ title: `${n} Up Next`, author: `Ann ${n}`, status: 'up_next', hold_status: 'ready' },
+					// Only Alpha has Piranesi: search_candidates marks it for Alpha alone.
+					...(n === 'Alpha'
+						? [{ title: 'Piranesi', author: 'Susanna Clarke', status: 'abandoned' as const }]
+						: [])
+					// Rows differ in columns: leave the missing ones to their defaults.
+				],
+				{ defaultToNull: false }
+			)
 			.select('id,title'),
 		`${n} books`
 	) as { id: string; title: string }[];
