@@ -59,7 +59,8 @@
 		line-height: 1.15;
 		color: var(--cinder-text-default);
 		overflow: hidden;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
+		hyphens: auto;
 	}
 	.lg .title-tile {
 		font-size: 1.1rem;

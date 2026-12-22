@@ -76,6 +76,17 @@ Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `re
 
 Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; prompts can only point at your own books), `books.reread_of`; View as reads them through `admin_view_challenges` / `admin_view_challenge_prompts`. Migration `20261207000000`.
 
+## Your Year in Pages
+
+`/year/<year>` shows a reading year as full-screen cards, one per screen: tap the right side or swipe left for the next, the left side for the previous (arrow keys and Escape on a keyboard), with progress segments across the top and Close. Linked from Stats ("Your 2026 in Pages", plus past years with a finished book); `YearReadyBanner.svelte` ("Your 2026 in Pages is ready") is built for Home. It's never called "Wrapped" and copies no brand's look.
+
+- **Facts** (`buildYearFacts` in `src/lib/yearInPages.ts`, contract C1): books count by finish date (each reread copy counts), up to the cutoff, leaving out books whose finish date is an estimate (`finished_on_estimated`, counted as `estimatedLeftOut`). Logged pages are the exact daily progress pages in the year, rounded once. Busiest month: most books finished, ties to more logged pages. Streak: longest run of days with a log. Favorite: the 😀 book read fastest (only books with a real start; Goodreads imports have none), else the most recent 😀. Top author needs 2 or more books, else the most-used tag. "Didn't land": the most recent ☹️ book, said kindly.
+- **Cutoff:** past years count the whole year. The current year counts up to the admin's recap cutoff (`app_settings`, Dec 22 by default), or today while that's ahead ("so far"). When the current year has a ready saved recap (`reading.year_recaps`), its frozen facts are used.
+- **Cards** (`src/lib/yearCards.ts`): template copy for each card; a card with nothing to say is skipped, never shown with zeros. AI copy plugs in later; with AI off it stays template copy.
+- **Reader type:** the first rule that matches, from a fixed list: The Devourer (50+ books), The Series Binger (3+ by one author, a third of the year), The Comfort Rereader (2+ rereads, a fifth of the year), The Marathoner (30-day streak), The Sprinter (median 7 days or fewer, 3+ timed books), The Tome Tamer (average 450+ pages), The Burst Reader (half the year in one month, 4+ books), The Explorer (6+ books, nearly all different authors), The Steady Reader (finishes in 8+ months), The Fresh Start (2 books or fewer), else The Page Turner.
+- **Share:** each card saves as a PNG in the browser (`html-to-image`) and opens the share sheet where files can be shared, else downloads. Covers are fetched with CORS first; one whose site doesn't allow it shows its title in the picture instead (`src/lib/yearShare.ts`).
+- **View as:** reads go through `readFrom` and `admin_view_year_recap`, so it works read-only while viewing.
+
 ## Recommendations
 
 **Recommend** on any book page creates a link (`/r/<code>`, 128-bit random code) and opens the phone's share sheet (or copies the link). The first time, it asks for your name (`settings.display_name`, also in Settings → Your name), shown as "Recommended by".
