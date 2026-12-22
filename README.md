@@ -87,6 +87,7 @@ Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; promp
 - **Reader type:** the first rule that matches, from a fixed list: The Devourer (50+ books), The Series Binger (3+ by one author, a third of the year), The Comfort Rereader (2+ rereads, a fifth of the year), The Marathoner (30-day streak), The Sprinter (median 7 days or fewer, 3+ timed books), The Tome Tamer (average 450+ pages), The Burst Reader (half the year in one month, 4+ books), The Explorer (6+ books, nearly all different authors), The Steady Reader (finishes in 8+ months), The Fresh Start (2 books or fewer), else The Page Turner.
 - **Share:** each card saves as a PNG in the browser (`html-to-image`) and opens the share sheet where files can be shared, else downloads. Covers are fetched with CORS first; one whose site doesn't allow it shows its title in the picture instead (`src/lib/yearShare.ts`).
 - **View as:** reads go through `readFrom` and `admin_view_year_recap`, so it works read-only while viewing.
+- **Home banner:** "Your 2026 in Pages is ready" shows from the cutoff to Dec 31, and last year's through January (`bannerYear`). Hiding it is remembered per year on the device. It isn't an AI feature, so it shows with the AI switch off too.
 
 ## Recommendations
 
@@ -195,7 +196,7 @@ The Goodreads import saves ISBNs. Re-importing the same export offers to fill mi
 - **AI switch:** every tool reads `reading.app_settings.ai_enabled` first and answers `{ "error": "ai_disabled" }` when it's off.
 - **Pace** (`src/lib/mcp/pace.ts`), over the last 6 calendar months: if 3 or more books have logged progress with a page count, logged pages ÷ logged days (Stats' avg pages/day); else, with 5 or more real-dated finishes, their pages ÷ days in the window; else none. Shown on a pick, never used to choose one.
 - **Already have it:** `search_candidates` and `get_book` mark `inLibrary` by Open Library work, ISBN, or the ratings title-and-author key (`src/lib/mcp/bookKey.ts`, the same as `reading.book_key`).
-- **Year facts:** returns a saved, ready recap from `reading.year_recaps`; computing one (with `buildYearFacts`) comes when Year in Pages lands. Until then an unsaved year is `not_found`.
+- **Year facts:** returns a saved, ready recap from `reading.year_recaps` (`frozen: true`); otherwise computes the facts up to the admin's cutoff with `buildYearFacts`, the app's own code (`frozen: false`). A year that hasn't started is `not_found`.
 - **Dates:** "today" is the server's date (UTC on Vercel), since the request has no device time zone.
 - **Imports:** the Node runtime compiles files one by one without bundling, so everything `api/mcp.ts` imports names its `.ts` file; `api/tsconfig.json` rewrites them to `.js`. `src/lib/mcp/imports.spec.ts` fails on an import that would break in production.
 - **Deploy needs:** `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in Vercel (already set for the app). Nothing else. Not deployed for the agent yet.

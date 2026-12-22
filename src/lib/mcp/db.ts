@@ -175,6 +175,9 @@ export interface AppSettings {
 	aiEnabled: boolean;
 	swapDays: number;
 	cooldownDays: number;
+	/** Year in Pages counts reading up to this month and day (default Dec 22). */
+	recapCutoffMonth: number;
+	recapCutoffDay: number;
 }
 
 /** reading.app_settings (one row, readable by everyone signed in). */
@@ -182,14 +185,30 @@ export async function loadAppSettings(db: ReaderDb): Promise<AppSettings | null>
 	const row = check(
 		await db
 			.from('app_settings')
-			.select('ai_enabled,pick_swap_days,pick_cooldown_days')
+			.select('ai_enabled,pick_swap_days,pick_cooldown_days,recap_cutoff_month,recap_cutoff_day')
 			.maybeSingle(),
 		'app settings'
-	) as { ai_enabled: boolean; pick_swap_days: number; pick_cooldown_days: number } | null;
+	) as {
+		ai_enabled: boolean;
+		pick_swap_days: number;
+		pick_cooldown_days: number;
+		recap_cutoff_month?: number;
+		recap_cutoff_day?: number;
+	} | null;
 	if (!row) return null;
 	return {
 		aiEnabled: row.ai_enabled === true,
 		swapDays: Number(row.pick_swap_days),
-		cooldownDays: Number(row.pick_cooldown_days)
+		cooldownDays: Number(row.pick_cooldown_days),
+		recapCutoffMonth: Number(row.recap_cutoff_month ?? 12),
+		recapCutoffDay: Number(row.recap_cutoff_day ?? 22)
 	};
+}
+
+/** The reader's display name (reading.settings), for the recap's intro card. */
+export async function loadDisplayName(db: ReaderDb): Promise<string | null> {
+	const row = check(await db.from('settings').select('display_name').maybeSingle(), 'settings') as {
+		display_name?: string | null;
+	} | null;
+	return row?.display_name ?? null;
 }

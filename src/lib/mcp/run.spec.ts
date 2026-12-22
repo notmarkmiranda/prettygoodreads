@@ -26,7 +26,9 @@ describe('runTool gate', () => {
 			expect(await runTool(name, db, { query: 'x', year: 2026, openLibraryId: 'OL1W' })).toEqual(
 				examples.error
 			);
-			expect(log).toEqual(['app_settings: select ai_enabled,pick_swap_days,pick_cooldown_days']);
+			expect(log).toEqual([
+				'app_settings: select ai_enabled,pick_swap_days,pick_cooldown_days,recap_cutoff_month,recap_cutoff_day'
+			]);
 		}
 	});
 
@@ -49,7 +51,9 @@ describe('runTool gate', () => {
 		expect(await loadAppSettings(fakeDb({ app_settings: [APP_ON] }).db)).toEqual({
 			aiEnabled: true,
 			swapDays: 14,
-			cooldownDays: 56
+			cooldownDays: 56,
+			recapCutoffMonth: 12,
+			recapCutoffDay: 22
 		});
 	});
 });
@@ -111,8 +115,63 @@ describe('get_year_facts', () => {
 			]
 		});
 		expect(await runTool('get_year_facts', db, { year: 2026 })).toEqual(examples.get_year_facts);
-		// Not ready yet: nothing frozen to give (computing comes with buildYearFacts).
+		// Not ready yet: computed instead, not frozen.
 		expect(await runTool('get_year_facts', db, { year: 2025 })).toMatchObject({
+			frozen: false,
+			facts: { year: 2025, booksFinished: 0 }
+		});
+	});
+
+	it('computes the facts up to the cutoff with buildYearFacts when nothing is saved', async () => {
+		const book = (id: string, finished_on: string, extra: Record<string, unknown> = {}) => ({
+			id,
+			title: `Book ${id}`,
+			author: 'Ann Author',
+			cover_url: null,
+			total_pages: 300,
+			external_id: null,
+			status: 'finished',
+			start_percent: 0,
+			started_on: finished_on,
+			finished_on,
+			finished_on_estimated: false,
+			tags: [],
+			reread_of: null,
+			rating: null,
+			...extra
+		});
+		const { db } = fakeDb({
+			app_settings: [APP_ON],
+			settings: [{ display_name: 'Sam' }],
+			daily_progress: [],
+			books: [
+				book('a', '2025-03-01'),
+				book('b', '2025-12-30'), // past years count to Dec 31
+				book('c', '2025-06-01', { finished_on_estimated: true }),
+				book('d', '2024-05-01')
+			]
+		});
+		const out = (await runTool('get_year_facts', db, { year: 2025 })) as {
+			facts: {
+				booksFinished: number;
+				estimatedLeftOut: number;
+				displayName: string;
+				cutoff: string;
+			};
+			frozen: boolean;
+		};
+		expect(out.frozen).toBe(false);
+		expect(out.facts).toMatchObject({
+			booksFinished: 2,
+			estimatedLeftOut: 1,
+			displayName: 'Sam',
+			cutoff: '2025-12-31'
+		});
+	});
+
+	it('a year that has not started is not found', async () => {
+		const { db } = fakeDb({ app_settings: [APP_ON] });
+		expect(await runTool('get_year_facts', db, { year: 2100 })).toMatchObject({
 			error: 'not_found'
 		});
 	});

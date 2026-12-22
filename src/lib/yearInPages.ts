@@ -366,3 +366,18 @@ export function savedFacts(
 		return null;
 	return f as YearFacts;
 }
+
+/**
+ * Which year's recap the Home banner offers, if any: the current year from its
+ * cutoff to Dec 31, and last year through January. Null the rest of the year.
+ */
+export function bannerYear(today: ISODate, cutoffMonth = 12, cutoffDay = 22): number | null {
+	const year = Number(today.slice(0, 4));
+	const m = Math.min(Math.max(Math.trunc(cutoffMonth) || 12, 1), 12);
+	const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+	const d = Math.min(Math.max(Math.trunc(cutoffDay) || 1, 1), lastDay);
+	const cutoff = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+	if (today >= cutoff) return year;
+	if (today.slice(5, 7) === '01') return year - 1;
+	return null;
+}

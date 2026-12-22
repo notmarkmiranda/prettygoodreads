@@ -7,6 +7,9 @@
 	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
 	import HomeChallenges from '#lib/components/HomeChallenges.svelte';
 	import PicksBox from '#lib/components/PicksBox.svelte';
+	import YearReadyBanner from '#lib/components/YearReadyBanner.svelte';
+	import { bannerYear } from '#lib/yearInPages.ts';
+	import { appSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
 	import { showPicks } from '#lib/picksFlow.svelte.ts';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
@@ -79,6 +82,30 @@
 			.sort((a, b) => (b.finished_on ?? '').localeCompare(a.finished_on ?? ''))
 			.slice(0, 5)
 	);
+
+	// "Your 2026 in Pages is ready": from the recap cutoff through January.
+	// Not an AI feature, so it shows with the AI switch off too.
+	loadAppSettings();
+	const recapYear = $derived(
+		bannerYear(localToday(), appSettings.recap_cutoff_month, appSettings.recap_cutoff_day)
+	);
+	const recapKey = (y: number) => `year-banner-hidden-${y}`;
+	let recapDismissed = $state(false);
+	$effect(() => {
+		try {
+			recapDismissed = !!recapYear && localStorage.getItem(recapKey(recapYear)) === '1';
+		} catch {
+			recapDismissed = false;
+		}
+	});
+	function dismissRecap() {
+		recapDismissed = true;
+		try {
+			if (recapYear) localStorage.setItem(recapKey(recapYear), '1');
+		} catch {
+			/* private mode: hidden for this visit only */
+		}
+	}
 </script>
 
 <header class="bar">
@@ -114,6 +141,10 @@
 				<BookCard {book} days={progress.get(book.id) ?? []} onlogged={load} />
 			{/each}
 		</div>
+	{/if}
+
+	{#if recapYear && !recapDismissed}
+		<YearReadyBanner year={recapYear} ondismiss={dismissRecap} />
 	{/if}
 
 	<HomeChallenges {books} />

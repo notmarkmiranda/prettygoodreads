@@ -5,6 +5,7 @@ import { CARD_IDS } from './contracts/yearFacts.ts';
 import { yearFacts as exampleFacts } from './contracts/examples.ts';
 import {
 	READER_TYPES,
+	bannerYear,
 	buildYearFacts,
 	clampCutoff,
 	daysTaken,
@@ -549,5 +550,23 @@ describe('savedFacts', () => {
 		expect(savedFacts({ status: 'ready', facts: { ...facts, version: 2 } }, 2026)).toBeNull();
 		expect(savedFacts({ status: 'ready', facts: { ...facts, months: [] } }, 2026)).toBeNull();
 		expect(savedFacts({ status: 'ready', facts: 'nope' }, 2026)).toBeNull();
+	});
+});
+
+describe('bannerYear', () => {
+	it('offers this year from the cutoff to Dec 31', () => {
+		expect(bannerYear('2026-12-21')).toBeNull();
+		expect(bannerYear('2026-12-22')).toBe(2026);
+		expect(bannerYear('2026-12-31')).toBe(2026);
+	});
+	it('offers last year through January', () => {
+		expect(bannerYear('2027-01-01')).toBe(2026);
+		expect(bannerYear('2027-01-31')).toBe(2026);
+		expect(bannerYear('2027-02-01')).toBeNull();
+	});
+	it('follows the admin cutoff', () => {
+		expect(bannerYear('2026-12-10', 12, 10)).toBe(2026);
+		expect(bannerYear('2026-11-30', 11, 31)).toBe(2026);
+		expect(bannerYear('2026-06-01')).toBeNull();
 	});
 });
