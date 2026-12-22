@@ -11,8 +11,8 @@
 	let code = $state('');
 	let busy = $state(false);
 	let error = $state('');
-	// Sign-ups aren't open: an email without an account gets a friendly note.
-	let inviteOnly = $state(false);
+	// If sign-ups are switched off in Supabase, a new email gets a friendly note.
+	let signupsClosed = $state(false);
 
 	async function submitEmail(e: SubmitEvent) {
 		e.preventDefault();
@@ -22,13 +22,13 @@
 		}
 		busy = true;
 		error = '';
-		inviteOnly = false;
+		signupsClosed = false;
 		try {
 			await sendCode(email);
 			step = 'code';
 		} catch (err) {
 			const message = (err as Error).message;
-			if (/signups? not allowed|user not found/i.test(message)) inviteOnly = true;
+			if (/signups? not allowed|user not found/i.test(message)) signupsClosed = true;
 			else error = message;
 		} finally {
 			busy = false;
@@ -78,7 +78,9 @@
 		</form>
 	{:else}
 		<form onsubmit={submitCode}>
-			<p class="hint">We sent a 6-digit code to <strong>{email}</strong>.</p>
+			<p class="hint">
+				We sent a 6-digit code to <strong>{email}</strong>. New here? The code creates your account.
+			</p>
 			<PinInput
 				id="code"
 				bind:value={code}
@@ -103,9 +105,9 @@
 		</form>
 	{/if}
 
-	{#if inviteOnly}
+	{#if signupsClosed}
 		<Alert variant="info">
-			Good Pages is invite-only for now. Ask {OWNER_NAME} to add you:
+			New sign-ups are paused right now. Ask {OWNER_NAME} to add you:
 			<a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Good Pages invite')}`}>
 				{CONTACT_EMAIL}
 			</a>
