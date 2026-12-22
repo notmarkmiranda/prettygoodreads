@@ -319,3 +319,50 @@ export function readerType(f: Omit<YearFacts, 'readerType'>): { id: string; name
 	const t = READER_TYPES.find((r) => r.id === id)!;
 	return { id: t.id, name: t.name };
 }
+
+/**
+ * The last date a year's recap counts. Past years: the whole year. The current
+ * year: the admin's recap cutoff (app_settings, Dec 22 by default), or today
+ * while that's still ahead. Future years: null (nothing to show).
+ */
+export function recapCutoff(
+	year: number,
+	today: ISODate,
+	cutoffMonth = 12,
+	cutoffDay = 22
+): ISODate | null {
+	const thisYear = Number(today.slice(0, 4));
+	if (year > thisYear) return null;
+	if (year < thisYear) return `${year}-12-31`;
+	const m = Math.min(Math.max(Math.trunc(cutoffMonth) || 12, 1), 12);
+	const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+	const d = Math.min(Math.max(Math.trunc(cutoffDay) || 1, 1), lastDay);
+	const cutoff = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+	return cutoff < today ? cutoff : today;
+}
+
+/**
+ * A saved recap's frozen facts (reading.year_recaps.facts), if they're a
+ * ready recap of this year in the current contract version. Anything else is
+ * ignored and the facts are computed instead.
+ */
+export function savedFacts(
+	row: { status?: unknown; facts?: unknown } | null | undefined,
+	year: number
+): YearFacts | null {
+	if (!row || row.status !== 'ready') return null;
+	const f = row.facts as Partial<YearFacts> | null;
+	if (
+		!f ||
+		typeof f !== 'object' ||
+		f.version !== YEAR_FACTS_VERSION ||
+		f.year !== year ||
+		!Array.isArray(f.months) ||
+		f.months.length !== 12 ||
+		!Array.isArray(f.books) ||
+		typeof f.booksFinished !== 'number' ||
+		!f.readerType
+	)
+		return null;
+	return f as YearFacts;
+}

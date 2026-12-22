@@ -11,6 +11,8 @@ import {
 	longestRun,
 	pickFavorite,
 	readerTypeId,
+	recapCutoff,
+	savedFacts,
 	type YearBook,
 	type YearDay,
 	type YearInput
@@ -515,5 +517,37 @@ describe('reader types', () => {
 		);
 		expect(f.readerType.id).toBe('page-turner');
 		expect(readerTypeId(f)).toBe('page-turner');
+	});
+});
+
+describe('recapCutoff', () => {
+	it('past years use the whole year; future years have none', () => {
+		expect(recapCutoff(2025, '2026-12-22')).toBe('2025-12-31');
+		expect(recapCutoff(2027, '2026-12-22')).toBeNull();
+	});
+
+	it('the current year stops at the admin cutoff, or today before it', () => {
+		expect(recapCutoff(2026, '2026-12-28')).toBe('2026-12-22');
+		expect(recapCutoff(2026, '2026-12-22')).toBe('2026-12-22');
+		expect(recapCutoff(2026, '2026-06-03')).toBe('2026-06-03');
+		expect(recapCutoff(2026, '2026-12-31', 11, 30)).toBe('2026-11-30');
+		// A day past the month's end is the last day of the month.
+		expect(recapCutoff(2026, '2026-12-31', 2, 31)).toBe('2026-02-28');
+		expect(recapCutoff(2028, '2028-12-31', 2, 31)).toBe('2028-02-29');
+	});
+});
+
+describe('savedFacts', () => {
+	const facts = build(input([book()]));
+	it('uses a ready recap of the same year', () => {
+		expect(savedFacts({ status: 'ready', facts }, 2026)).toBe(facts);
+	});
+	it('ignores anything else', () => {
+		expect(savedFacts(null, 2026)).toBeNull();
+		expect(savedFacts({ status: 'building', facts }, 2026)).toBeNull();
+		expect(savedFacts({ status: 'ready', facts }, 2025)).toBeNull();
+		expect(savedFacts({ status: 'ready', facts: { ...facts, version: 2 } }, 2026)).toBeNull();
+		expect(savedFacts({ status: 'ready', facts: { ...facts, months: [] } }, 2026)).toBeNull();
+		expect(savedFacts({ status: 'ready', facts: 'nope' }, 2026)).toBeNull();
 	});
 });
