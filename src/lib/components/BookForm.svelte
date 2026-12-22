@@ -21,7 +21,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import Input from '@lostgradient/cinder/input';
 	import NumberInput from '@lostgradient/cinder/number-input';
-	import DatePicker from '@lostgradient/cinder/date-picker';
+	import DateField from '#lib/components/DateField.svelte';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
 	import BookExtras from './BookExtras.svelte';
@@ -172,7 +172,7 @@
 		{/if}
 	</div>
 
-	<DatePicker
+	<DateField
 		id="started"
 		label={starting ? 'Start date' : 'Started'}
 		bind:value={value.started_on}
@@ -215,7 +215,7 @@
 			</div>
 			<p class="muted">Finish by {formatDate(value.goal_date)}</p>
 		{:else if choice === 'date'}
-			<DatePicker
+			<DateField
 				id="goal-date"
 				label="Finish by"
 				min={value.started_on}
@@ -239,7 +239,7 @@
 		{/if}
 	</fieldset>
 
-	<DatePicker
+	<DateField
 		id="due"
 		label="Library due date"
 		description="Optional. Warns when it's close or you're on track to miss it."

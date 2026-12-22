@@ -36,7 +36,7 @@
 	import Button from '@lostgradient/cinder/button';
 	import Input from '@lostgradient/cinder/input';
 	import NumberInput from '@lostgradient/cinder/number-input';
-	import DatePicker from '@lostgradient/cinder/date-picker';
+	import DateField from '#lib/components/DateField.svelte';
 	import Select from '@lostgradient/cinder/select';
 	import SegmentedControl, { Segment } from '@lostgradient/cinder/segmented-control';
 	import Alert from '@lostgradient/cinder/alert';
@@ -186,8 +186,8 @@
 	/>
 	{#if value.period === 'custom'}
 		<div class="two">
-			<DatePicker id="ch-start" label="Starts" bind:value={value.starts_on} />
-			<DatePicker id="ch-end" label="Ends" bind:value={value.ends_on} />
+			<DateField id="ch-start" label="Starts" bind:value={value.starts_on} />
+			<DateField id="ch-end" label="Ends" bind:value={value.ends_on} />
 		</div>
 	{/if}
 

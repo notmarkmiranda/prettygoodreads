@@ -2,7 +2,7 @@
 	import { selectOnTap } from '#lib/selectOnTap.ts';
 	import Button from '@lostgradient/cinder/button';
 	import NumberInput from '@lostgradient/cinder/number-input';
-	import DatePicker from '@lostgradient/cinder/date-picker';
+	import DateField from '#lib/components/DateField.svelte';
 	import Alert from '@lostgradient/cinder/alert';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import { goto } from '$app/navigation';
@@ -116,7 +116,7 @@
 			<Alert variant="warning">Percent can't be more than 100.</Alert>
 		{/if}
 
-		<DatePicker id="date" label="Date" bind:value={date} max={localToday()} />
+		<DateField id="date" label="Date" bind:value={date} max={localToday()} />
 
 		{#if lower}
 			<Alert variant="warning">

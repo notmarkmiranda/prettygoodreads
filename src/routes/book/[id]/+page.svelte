@@ -3,7 +3,7 @@
 	import Badge from '@lostgradient/cinder/badge';
 	import Progress from '@lostgradient/cinder/progress';
 	import NumberInput from '@lostgradient/cinder/number-input';
-	import DatePicker from '@lostgradient/cinder/date-picker';
+	import DateField from '#lib/components/DateField.svelte';
 	import Alert from '@lostgradient/cinder/alert';
 	import Spinner from '@lostgradient/cinder/spinner';
 	import ConfirmDialog from '@lostgradient/cinder/confirm-dialog';
@@ -527,7 +527,7 @@
 					<li>
 						{#if editingLog?.id === log.id}
 							<div class="edit-log">
-								<DatePicker id={`d-${log.id}`} label="Date" bind:value={editingLog.date} />
+								<DateField id={`d-${log.id}`} label="Date" bind:value={editingLog.date} />
 								<NumberInput
 									id={`p-${log.id}`}
 									label="Percent"
