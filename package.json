@@ -38,7 +38,10 @@
 	},
 	"dependencies": {
 		"@lostgradient/cinder": "0.30.0",
-		"@supabase/supabase-js": "2.119.2"
+		"@modelcontextprotocol/server": "2.6.0",
+		"@supabase/supabase-js": "2.119.2",
+		"mcp-handler": "2.6.0",
+		"zod": "4.6.7"
 	},
 	"engines": {
 		"node": ">=22"
