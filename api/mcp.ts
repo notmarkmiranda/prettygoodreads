@@ -10,9 +10,14 @@
  *
  * Env: PUBLIC_SUPABASE_URL and PUBLIC_SUPABASE_ANON_KEY (publishable values).
  * All tool logic lives in src/lib/mcp/ (unit-tested).
+ *
+ * Unlike api/b.ts (edge, bundled), the Node runtime compiles each file on its
+ * own, so every relative import reachable from here names its .ts file
+ * (rewritten to .js by api/tsconfig.json). A test in
+ * src/lib/mcp/imports.spec.ts checks this.
  */
-import { configureOpenLibrary } from '../src/lib/openlibrary';
-import { goodPagesMcpHandler } from '../src/lib/mcp/server';
+import { configureOpenLibrary } from '../src/lib/openlibrary.ts';
+import { goodPagesMcpHandler } from '../src/lib/mcp/server.ts';
 
 // Node runtime: the MCP SDK and supabase-js need Node APIs.
 export const config = { runtime: 'nodejs', maxDuration: 30 };

@@ -9,7 +9,7 @@
  * HTML page with Open Graph tags, and the app uses bookShareUrl() to make the
  * link. Nothing is stored; the CDN cache is the only copy.
  */
-import { authorsMatch, titlesMatch } from './matching';
+import { authorsMatch, titlesMatch } from './matching.ts';
 
 // ---------------------------------------------------------------------------
 // Book references and links
