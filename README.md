@@ -156,6 +156,8 @@ Settings → **Match books** (`/match`) finds covers and page counts for books w
 - **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
 - **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
 
+**Estimated finish dates.** When Goodreads has no Date Read, the import uses the date added and sets `books.finished_on_estimated`. Year in Pages, pace and the agent's backtest leave those books out. Books imported before the flag existed are flagged once with `supabase/scripts/backfill_finished_on_estimated.sql` (bulk dates with 3 or more imported finishes).
+
 The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()`.
 
 ## Sign-in
