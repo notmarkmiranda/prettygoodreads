@@ -11,6 +11,7 @@ A personal reading tracker that replaces the "Book Progress" Google Sheet. Progr
    - `PUBLIC_SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY` (the publishable key, **never** the service-role key)
    - `PUBLIC_GOOGLE_BOOKS_KEY` (optional; see [Book search](#book-search))
+   - `PUBLIC_AGENT_URL` (optional; see [Next-book picks](#next-book-picks-and-the-ai-switch))
 3. `npm run dev`
 
 ## Database
@@ -87,6 +88,21 @@ Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; promp
 
 Migration `20261209000000`. Tables: `recommendations` (owner-only RLS), `recommendation_adds` (visible to the adder and the sharer; written only by the function).
 
+## Next-book picks and the AI switch
+
+An agent suggests what to read next: sets of up to three picks, each with title, author, pages, a one-line reason from your own history and, when there's a pace to go on, a pace note ("About 2 weeks at your pace"). Pace is only shown, never used to choose. At most one pick comes from Up next, and it's last (the agent guarantees it; the app shows the order it gets). Contracts: `contracts/README.md`.
+
+- **AI switch.** Admin → AI features (`reading.app_settings.ai_enabled`, one row; everyone reads it, only admins can update it). Off: no picks box, no Ask row, and no agent calls at all (`src/lib/agentClient.ts` refuses before anything is sent). If the row can't be read, AI stays off. The same page sets the swap and cool-down days and the Year in Pages cutoff. Loaded once per session (`src/lib/appSettings.svelte.ts`).
+- **Where picks show** (`src/lib/components/PicksBox.svelte`): on the log screen right after a log reaches 100% and finishes the book; on Add book as suggestions; and on Home between Challenges and Up next, with an X that hides the box until the next set.
+- **Buttons.** **Add to Up next** creates the book at the bottom of Up next and links it to the pick; **Skip** means never suggested again. An Up next pick offers **Start reading** instead. Answered picks leave an empty slot until the next set; with all three answered, the box hides.
+- **Ask.** The Add book search field does both jobs: results end with an "Ask for picks: '…'" row, which moves to the top when the text starts with "something", "a book" or "what should", or nothing matches (`src/lib/ask.ts`). The agent runs only when Ask is tapped.
+- **When a new set comes** (`src/lib/picks.ts`): `finished` when a book is finished; `weekly` on the first app open 7 or more days after the current set, only if something changed (a finish, a new log, or a reaction to picks); `swap` when nobody reacted to a set for the swap days (its unanswered picks become `swapped`). Otherwise the current set keeps showing. A new set retires the old set's unanswered picks as `swapped`.
+- **Outcomes** (`added`, `started`, `skipped`, `dismissed`, `swapped`, plus `later_status` from a database trigger when a picked book is finished or abandoned) are saved on `reading.agent_picks` and sent with the next agent request; `feedback_sent_at` marks them sent once the request succeeds. Starting a picked book records `started`. Dismissed and swapped books can come back after the cool-down; the box also hides any repeat the agent sends early.
+- **Agent.** `PUBLIC_AGENT_URL` is the endpoint the app POSTs to, with the reader's Supabase access token as `Authorization: Bearer`. Unset, a stub answers with the contract examples after a short delay, so every screen works without the agent.
+- **View as** shows no picks or Ask, and every picks write goes through `assertWritable()`.
+
+Tables: `reading.app_settings`, `reading.agent_picks` (migrations `20261222*`).
+
 ## Up next and library holds
 
 **Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.
@@ -117,7 +133,7 @@ Logic and tests are in `src/lib/goodreads.ts`.
 
 ## Admin dashboard
 
-`/admin` (linked from Settings for admins only) shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
+`/admin` (linked from Settings for admins only) has the AI switch and pick timings (see [Next-book picks](#next-book-picks-and-the-ai-switch)) and shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
 
 - **Access** is enforced in the database. `reading.admin_stats()` is `security definer` (it has to count everyone's rows) and refuses anyone not in `reading.admins`, including direct API calls. Supabase's security advisor flags it as a callable definer function; that's expected.
 - **Last seen:** the app records its last open in `settings.last_seen_at` (at most every 15 minutes, on open and when it comes back on screen, never during View as; `src/lib/lastSeen.ts`). Before someone opens a version that records it, the dashboard falls back to their last sign-in, which goes stale because sessions last for weeks.
