@@ -6,6 +6,8 @@
 	import BookCard from '#lib/components/BookCard.svelte';
 	import UpNextShelf from '#lib/components/UpNextShelf.svelte';
 	import HomeChallenges from '#lib/components/HomeChallenges.svelte';
+	import PicksBox from '#lib/components/PicksBox.svelte';
+	import { showPicks } from '#lib/picksFlow.svelte.ts';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
 	import { formatDate } from '#lib/format.ts';
 	import { undo } from '#lib/undo.svelte.ts';
@@ -36,6 +38,8 @@
 		}
 	}
 	load();
+	// Next-book picks (does nothing when AI is off or while viewing someone).
+	showPicks();
 
 	// Reload after an undo removes a log.
 	let seenVersion = undo.version;
@@ -113,6 +117,8 @@
 	{/if}
 
 	<HomeChallenges {books} />
+
+	<PicksBox dismissible onadded={load} />
 
 	<UpNextShelf books={upNext} />
 

@@ -5,6 +5,9 @@ import { fetchAll } from './paging.ts';
 import { localToday, type BookGoal, type DayProgress, type ISODate } from './progress';
 import type { HoldFields } from './holds';
 import type { Challenge, Prompt } from './challenges.ts';
+import { rowsFromResponse, visiblePicks, type ChangeSignals, type SavedPick } from './picks.ts';
+import type { PickOutcome, PickTrigger, PicksResponse } from './contracts/agentApi.ts';
+import { appSettingsProblem, toAppSettings, type AppSettings } from './appSettings.ts';
 
 export type BookStatus = 'up_next' | 'reading' | 'finished' | 'abandoned';
 
@@ -358,6 +361,7 @@ export async function deleteBooks(ids: string[]): Promise<void> {
 export async function updateBook(id: string, patch: Partial<BookInput>): Promise<void> {
 	assertWritable();
 	check(await db().from('books').update(patch).eq('id', id));
+	if (patch.status === 'reading') await markPickStarted(id);
 }
 
 /**
@@ -655,4 +659,178 @@ export async function ratingCounts(keys: RatingKey[]): Promise<RatingCounts[]> {
 		}
 	}
 	return out;
+}
+
+// ---------------------------------------------------------------------------
+// Next-book picks from the agent (reading.agent_picks; rules in picks.ts).
+// The app saves every set and what the reader did with it, under their own
+// sign-in. Not available in View as: reads return nothing, writes refuse.
+
+const toPick = (r: Record<string, unknown>): SavedPick => ({
+	...(r as unknown as SavedPick),
+	position: Number(r.position),
+	total_pages: n(r.total_pages),
+	from_up_next: r.from_up_next === true
+});
+
+/** Your recent picks, newest first (enough history for the cool-down rules). */
+export async function listPicks(limit = 200): Promise<SavedPick[]> {
+	if (viewing()) return [];
+	const rows = check(
+		await db()
+			.from('agent_picks')
+			.select('*')
+			.order('shown_at', { ascending: false })
+			.order('position')
+			.limit(limit)
+	) as Record<string, unknown>[];
+	return rows.map(toPick);
+}
+
+/** The current set's picks still waiting for an answer (what the picks box shows). */
+export async function listOpenPicks(cooldownDays: number, now = new Date()): Promise<SavedPick[]> {
+	return visiblePicks(await listPicks(), now, cooldownDays);
+}
+
+/** Picks whose outcome the agent hasn't been sent yet. */
+export async function listUnreportedOutcomes(): Promise<SavedPick[]> {
+	if (viewing()) return [];
+	const rows = check(
+		await db()
+			.from('agent_picks')
+			.select('*')
+			.is('feedback_sent_at', null)
+			.or('outcome.not.is.null,later_status.not.is.null')
+			.order('shown_at')
+	) as Record<string, unknown>[];
+	return rows.map(toPick);
+}
+
+/** Save a set from the agent. An Up next book id is kept only if it's one of yours. */
+export async function savePickSet(res: PicksResponse, trigger: PickTrigger): Promise<SavedPick[]> {
+	assertWritable();
+	if (!res.picks.length) return [];
+	const named = res.picks.map((p) => p.bookId).filter((id): id is string => !!id);
+	const own = named.length
+		? (check(await db().from('books').select('id').in('id', named)) as { id: string }[])
+		: [];
+	const rows = rowsFromResponse(res, trigger, new Set(own.map((b) => b.id)));
+	const saved = check(await db().from('agent_picks').insert(rows).select('*')) as Record<
+		string,
+		unknown
+	>[];
+	return saved.map(toPick).sort((a, b) => a.position - b.position);
+}
+
+/**
+ * Record what you did with picks. A new outcome is unreported until the next
+ * agent request; pass `reported` when it was just sent (a swap's own request).
+ */
+export async function setPickOutcome(
+	ids: string[],
+	outcome: PickOutcome,
+	opts: { bookId?: string; reported?: boolean } = {}
+): Promise<void> {
+	assertWritable();
+	if (!ids.length) return;
+	const now = new Date().toISOString();
+	check(
+		await db()
+			.from('agent_picks')
+			.update({
+				outcome,
+				outcome_at: now,
+				feedback_sent_at: opts.reported ? now : null,
+				...(opts.bookId ? { book_id: opts.bookId } : {})
+			})
+			.in('id', ids)
+	);
+}
+
+/** After a successful agent request: these outcomes have been sent. */
+export async function markFeedbackSent(ids: string[]): Promise<void> {
+	assertWritable();
+	if (!ids.length) return;
+	check(
+		await db()
+			.from('agent_picks')
+			.update({ feedback_sent_at: new Date().toISOString() })
+			.in('id', ids)
+	);
+}
+
+/** Add to Up next: a new book at the bottom of Up next, linked to the pick. */
+export async function addPickToUpNext(pick: SavedPick): Promise<Book> {
+	assertWritable();
+	const book = await createBook({
+		title: pick.title,
+		author: pick.author,
+		cover_url: pick.cover_url,
+		external_id: pick.open_library_id,
+		open_library_id: pick.open_library_id,
+		isbn: pick.isbn,
+		total_pages: pick.total_pages,
+		status: 'up_next',
+		// started_on is a placeholder until Start reading sets it.
+		start_percent: 0,
+		started_on: localToday(),
+		goal_type: null,
+		goal_date: null,
+		goal_pace: null,
+		due_date: null
+	} as BookInput);
+	await setPickOutcome([pick.id], 'added', { bookId: book.id });
+	return book;
+}
+
+/**
+ * Starting a book that came from a pick (added, or an Up next pick) records
+ * outcome `started`. Best effort: never blocks starting the book.
+ */
+async function markPickStarted(bookId: string): Promise<void> {
+	try {
+		await db()
+			.from('agent_picks')
+			.update({ outcome: 'started', outcome_at: new Date().toISOString(), feedback_sent_at: null })
+			.eq('book_id', bookId)
+			.or('outcome.is.null,outcome.eq.added');
+	} catch {
+		/* the picks table may not exist yet; starting the book is what matters */
+	}
+}
+
+/** Your newest log and finish, for "something changed since the last set". */
+export async function pickChangeSignals(): Promise<ChangeSignals> {
+	const [log, fin] = await Promise.all([
+		db().from('logs').select('created_at').order('created_at', { ascending: false }).limit(1),
+		db()
+			.from('books')
+			.select('finished_on')
+			.eq('status', 'finished')
+			.not('finished_on', 'is', null)
+			.order('finished_on', { ascending: false })
+			.limit(1)
+	]);
+	return {
+		lastLogAt: (check(log) as { created_at: string }[])[0]?.created_at ?? null,
+		lastFinishedOn: (check(fin) as { finished_on: ISODate }[])[0]?.finished_on ?? null
+	};
+}
+
+// ---------------------------------------------------------------------------
+// App-wide settings (admins only; the row rules refuse anyone else).
+
+export async function saveAppSettings(s: AppSettings, userId: string | null): Promise<AppSettings> {
+	assertWritable();
+	const problem = appSettingsProblem(s);
+	if (problem) throw new Error(problem);
+	const rows = check(
+		await db()
+			.from('app_settings')
+			.update({ ...s, updated_at: new Date().toISOString(), updated_by: userId })
+			.eq('id', true)
+			.select('*')
+	) as Record<string, unknown>[];
+	if (!rows.length) throw new Error('Only admins can change app settings.');
+	return toAppSettings(rows[0]);
 }
