@@ -172,12 +172,13 @@ Hosted on Vercel at https://goodpages.app (the Vercel project is still named `pr
 
 ## Scripts
 
-| Command         | What it does                                               |
-| --------------- | ---------------------------------------------------------- |
-| `npm run dev`   | Dev server                                                 |
-| `npm run build` | Static build into `build/`                                 |
-| `npm test`      | Unit tests (goal and status math in `src/lib/progress.ts`) |
-| `npm run check` | Type check                                                 |
+| Command                    | What it does                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`              | Dev server                                                                                                         |
+| `npm run build`            | Static build into `build/`                                                                                         |
+| `npm test`                 | Unit tests (goal and status math in `src/lib/progress.ts`)                                                         |
+| `npm run check`            | Type check                                                                                                         |
+| `npm run contracts:export` | Regenerate `contracts/examples/*.json` from `src/lib/contracts/` (AI feature contracts; see `contracts/README.md`) |
 
 ## Dependencies
 
