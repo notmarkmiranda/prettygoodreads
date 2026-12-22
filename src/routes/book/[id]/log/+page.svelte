@@ -11,6 +11,9 @@
 	import { localToday, pageToPercent, percentToPage } from '#lib/progress.ts';
 	import { formatDate, pct } from '#lib/format.ts';
 	import { offerUndo } from '#lib/undo.svelte.ts';
+	import PicksBox from '#lib/components/PicksBox.svelte';
+	import { picksAvailable, requestPicks } from '#lib/picksFlow.svelte.ts';
+	import { loadAppSettings } from '#lib/appSettings.svelte.ts';
 
 	const id = page.params.id as string;
 
@@ -21,6 +24,8 @@
 	let date = $state<string | undefined>(localToday());
 	let busy = $state(false);
 	let error = $state('');
+	// Just finished (a log reached 100%): show picks for what's next here.
+	let finished = $state(false);
 
 	Promise.all([getBook(id), listLogs(id)])
 		.then(([b, l]) => {
@@ -60,6 +65,16 @@
 			const when = date === localToday() ? '' : ` on ${formatDate(date)}`;
 			const what = byPages ? `page ${entry} (${pct(percent)})` : pct(percent, 1);
 			offerUndo(`Logged ${what}${when} · ${book?.title ?? ''}`, () => deleteLog(logId));
+			// 100% finishes the book (database trigger): ask for picks right away.
+			if (percent === 100 && book?.status !== 'finished') {
+				await loadAppSettings();
+				if (picksAvailable()) {
+					finished = true;
+					busy = false;
+					requestPicks('finished', { finishedBookId: id });
+					return;
+				}
+			}
 			await goto('/');
 		} catch (err) {
 			error = (err as Error).message;
@@ -70,7 +85,14 @@
 
 <a class="back" href="/">← Back</a>
 
-{#if !book && !error}
+{#if finished && book}
+	<h1 class="page-title">Finished {book.title}</h1>
+	<p class="muted">Nice. Here's what you might read next.</p>
+	<PicksBox heading="Read next" showMessage />
+	<div class="done">
+		<Button variant="primary" size="lg" fullWidth href="/" label="Done" />
+	</div>
+{:else if !book && !error}
 	<Spinner label="Loading" />
 {:else if book}
 	<h1 class="page-title">{book.title}</h1>
@@ -142,6 +164,9 @@
 {#if error}<Alert variant="danger">{error}</Alert>{/if}
 
 <style>
+	.done {
+		margin-top: 1.5rem;
+	}
 	.conversion {
 		margin: 0;
 		text-align: center;
