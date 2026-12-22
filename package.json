@@ -18,7 +18,8 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
-		"sync:functions": "node scripts/sync-functions-shared.mjs"
+		"sync:functions": "node scripts/sync-functions-shared.mjs",
+		"contracts:export": "UPDATE_CONTRACTS=1 vitest run src/lib/contracts"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "^4.0.1",
