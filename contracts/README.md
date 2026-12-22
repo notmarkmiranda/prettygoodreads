@@ -1,6 +1,6 @@
 # Contracts for the AI features
 
-Four shapes that let the app, the MCP server and the agent be built at the same time. Once Mark approves them they are frozen: a change needs his OK and a matching change in the agent repo.
+Four shapes that let the app, the MCP server and the agent be built at the same time. **Approved by Mark on Dec 22, 2026, and frozen:** a change needs his OK and a matching change in the agent repo.
 
 The TypeScript in `src/lib/contracts/` is the source of truth. `examples/*.json` are generated from `src/lib/contracts/examples.ts` by `npm run contracts:export`; a test fails if they drift. The agent repo copies `examples/` and tests its parsers against them.
 
@@ -22,7 +22,7 @@ The TypeScript in `src/lib/contracts/` is the source of truth. `examples/*.json`
 - **Outcomes.** The app sends unreported pick outcomes (`PickOutcomeReport`) with its next agent request, and the agent posts them to LangSmith as feedback. A database trigger records when a picked book is later finished or abandoned. This replaces the nightly job in the first plan, which would have needed to read every reader's data with nobody signed in.
 - **Recaps.** The facts are computed up to the cutoff and frozen with the copy once the recap is ready; the database refuses later changes. A card whose line fails the fact check shows its template copy.
 
-## Changes from the capstone plan, for Mark's review
+## Changes from the capstone plan (approved Dec 22)
 
 1. **No nightly outcome job.** Outcomes travel with the app's next request instead (see Outcomes above), so nothing runs without a reader signed in.
 2. **An eighth MCP tool, `get_pick_history`.** The agent needs past picks to apply the never-suggest rules, and reads them as the reader like everything else.
