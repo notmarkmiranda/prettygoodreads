@@ -34,7 +34,7 @@ describe('shareMethod', () => {
 
 describe('fetchCovers', () => {
 	it('keeps covers that load as images and drops blocked or broken ones', async () => {
-		const fetcher = vi.fn(async (url: string | URL | Request) => {
+		const fetcher = vi.fn(async (url: string | URL | Request, _init?: RequestInit) => {
 			const u = String(url);
 			if (u.includes('blocked')) throw new TypeError('Failed to fetch');
 			if (u.includes('404')) return new Response('', { status: 404 });
