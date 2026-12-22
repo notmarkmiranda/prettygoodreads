@@ -13,6 +13,10 @@ export interface BookResult {
 	isbn?: string | null;
 	/** Open Library subjects (raw, noisy), for tag suggestions (src/lib/subjects.ts). */
 	subjects?: string[];
+	/** First publication year, from the search index. */
+	firstPublishYear?: number | null;
+	/** The work's ISBN-13s from the search index (every edition), for "already have it" checks. */
+	isbns?: string[];
 	/** Google Books categories ("Fiction / Science Fiction / General"). */
 	categories?: string[];
 	/** The same book's Google Books volume ID, when a Google result merged into this one. */
@@ -26,6 +30,8 @@ interface Doc {
 	cover_i?: number;
 	subject?: string[];
 	number_of_pages_median?: number;
+	first_publish_year?: number;
+	isbn?: string[];
 }
 
 export function coverUrl(coverId: number, size: 'S' | 'M' | 'L' = 'M'): string {
@@ -54,7 +60,8 @@ export function coverPatch(book: BookMetadata, r: BookResult): Partial<BookMetad
 	return patch;
 }
 
-const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,isbn,subject';
+const FIELDS =
+	'key,title,author_name,cover_i,number_of_pages_median,isbn,subject,first_publish_year';
 
 let requestHeaders: Record<string, string> = {};
 let timeoutMs = 0;
@@ -86,14 +93,20 @@ async function search(params: Record<string, string>, signal?: AbortSignal): Pro
 		coverUrl: d.cover_i ? coverUrl(d.cover_i) : null,
 		pages: d.number_of_pages_median ?? null,
 		authors: d.author_name ?? [],
-		subjects: (d.subject ?? []).slice(0, 40)
+		subjects: (d.subject ?? []).slice(0, 40),
+		firstPublishYear: d.first_publish_year ?? null,
+		isbns: (d.isbn ?? []).filter((i) => /^97[89]\d{10}$/.test(i)).slice(0, 200)
 	}));
 }
 
-export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookResult[]> {
+export async function searchBooks(
+	query: string,
+	signal?: AbortSignal,
+	limit = 10
+): Promise<BookResult[]> {
 	const q = query.trim();
 	if (q.length < 2) return [];
-	return search({ q, limit: '10' }, signal);
+	return search({ q, limit: String(limit) }, signal);
 }
 
 /** Exact lookup by ISBN (any edition of the work) in the search index. */

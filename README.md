@@ -171,6 +171,20 @@ Settings → **Match books** (`/match`) finds covers and page counts for books w
 
 The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()`.
 
+## MCP server
+
+`api/mcp.ts` is a read-only [MCP](https://modelcontextprotocol.io) server for the reading agent, at `POST /api/mcp` (Streamable HTTP, Vercel Node runtime, via `mcp-handler`). Its eight tools are contract C2 (`src/lib/contracts/mcp.ts`): `get_reading_history`, `get_current_books`, `get_finish_timeline`, `get_up_next`, `search_candidates`, `get_book`, `get_year_facts`, `get_pick_history`. The logic lives in `src/lib/mcp/` and reuses `progress.ts`, `stats.ts`, `holds.ts` and `openlibrary.ts`, so numbers match the app.
+
+- **Sign-in:** every call carries the reader's Supabase access token (`Authorization: Bearer …`). It's checked with Supabase Auth, then each tool reads through a client built from that token and the anon key, so the owner-only row rules decide what it sees. A missing or bad token gets `{ "error": "unauthorized" }`. No service-role key, anywhere (a test fails if one is mentioned in `api/` or `src/lib/mcp/`), and no tool writes.
+- **AI switch:** every tool reads `reading.app_settings.ai_enabled` first and answers `{ "error": "ai_disabled" }` when it's off.
+- **Pace** (`src/lib/mcp/pace.ts`), over the last 6 calendar months: if 3 or more books have logged progress with a page count, logged pages ÷ logged days (Stats' avg pages/day); else, with 5 or more real-dated finishes, their pages ÷ days in the window; else none. Shown on a pick, never used to choose one.
+- **Already have it:** `search_candidates` and `get_book` mark `inLibrary` by Open Library work, ISBN, or the ratings title-and-author key (`src/lib/mcp/bookKey.ts`, the same as `reading.book_key`).
+- **Year facts:** returns a saved, ready recap from `reading.year_recaps`; computing one (with `buildYearFacts`) comes when Year in Pages lands. Until then an unsaved year is `not_found`.
+- **Dates:** "today" is the server's date (UTC on Vercel), since the request has no device time zone.
+- **Imports:** the Node runtime compiles files one by one without bundling, so everything `api/mcp.ts` imports names its `.ts` file; `api/tsconfig.json` rewrites them to `.js`. `src/lib/mcp/imports.spec.ts` fails on an import that would break in production.
+- **Deploy needs:** `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in Vercel (already set for the app). Nothing else. Not deployed for the agent yet.
+- **Isolation check:** the `mcp-isolation` CI job starts a throwaway local Supabase stack (`supabase/config.toml`, CLI 2.122.1; migrations apply on start), signs up two made-up readers and a local admin, and runs every tool as each reader, asserting neither sees the other's rows, plus `unauthorized` and `ai_disabled`. It's `src/lib/mcp/isolation.integration.spec.ts`, which `npm test` skips; `npm run test:mcp-integration` runs it against a local stack (needs `MCP_TEST_SUPABASE_URL`, `MCP_TEST_ANON_KEY`, `MCP_TEST_ADMIN_EMAIL`, `MCP_TEST_ADMIN_PASSWORD`).
+
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
@@ -207,7 +221,7 @@ Cinder needs a recent Svelte 5 (see its `peerDependencies`), so a Cinder upgrade
 
 ## Checks
 
-GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, format check and a build on every push and pull request. Production deploys from `main`, so merge only when the check is green.
+GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, format check and a build on every push and pull request, plus the MCP isolation test against a local Supabase stack (see MCP server). Production deploys from `main`, so merge only when the check is green.
 
 ## Backup
 
