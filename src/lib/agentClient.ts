@@ -31,6 +31,11 @@ export interface AgentClientDeps {
 	/** The signed-in reader's access token, or null. */
 	accessToken: () => Promise<string | null>;
 	fetch?: typeof fetch;
+	/**
+	 * Whether the stub may answer when there's no endpoint. Only on a developer's
+	 * machine: the live app never shows or saves sample picks.
+	 */
+	allowStub?: boolean;
 	/** Stub delay in ms. */
 	stubDelay?: number;
 	newId?: () => string;
@@ -38,6 +43,8 @@ export interface AgentClientDeps {
 
 export interface AgentClient {
 	readonly stubbed: boolean;
+	/** False when there's no agent to ask (no endpoint, and the stub isn't allowed). */
+	readonly available: boolean;
 	picks(req: PicksRequest, signal?: AbortSignal): Promise<PicksResponse>;
 	recap(req: RecapRequest, signal?: AbortSignal): Promise<RecapResponse>;
 }
@@ -66,9 +73,11 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 	const doFetch = deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 	const newId = deps.newId ?? (() => crypto.randomUUID());
 	const delay = deps.stubDelay ?? 800;
+	const available = !!deps.url || deps.allowStub !== false;
 
 	async function post(req: AgentRequest, signal?: AbortSignal): Promise<unknown> {
-		if (!(await deps.aiEnabled())) throw new AiDisabledError();
+		// No agent to ask behaves like AI off: no box, no calls, nothing saved.
+		if (!available || !(await deps.aiEnabled())) throw new AiDisabledError();
 		if (!deps.url) {
 			await sleep(delay, signal);
 			return req.kind === 'picks'
@@ -93,6 +102,7 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 
 	return {
 		stubbed: !deps.url,
+		available,
 		picks: async (req, signal) => parsePicksResponse(await post(req, signal)),
 		recap: async (req, signal) => {
 			const r = (await post(req, signal)) as RecapResponse;

@@ -41,7 +41,8 @@ export const picks = $state<{
 }>({ shown: [], loading: false, error: '', message: null, trigger: null });
 
 /** AI on and not viewing someone's library. Call after loadAppSettings(). */
-export const picksAvailable = (): boolean => appSettings.ai_enabled && !viewing();
+export const picksAvailable = (): boolean =>
+	appSettings.ai_enabled && agentClient.available && !viewing();
 
 const show = (rows: SavedPick[]) =>
 	(picks.shown = visiblePicks(rows, new Date(), appSettings.pick_cooldown_days));
