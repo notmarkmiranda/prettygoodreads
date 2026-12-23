@@ -42,6 +42,19 @@ describe('agent client', () => {
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
+	it('live app without an agent: unavailable, never the stub, nothing to save', async () => {
+		const fetch = vi.fn();
+		const c = createAgentClient(base({ fetch, allowStub: false }));
+		expect(c.available).toBe(false);
+		await expect(c.picks(req)).rejects.toBeInstanceOf(AiDisabledError);
+		await expect(c.recap({ kind: 'recap', year: 2026 })).rejects.toBeInstanceOf(AiDisabledError);
+		expect(fetch).not.toHaveBeenCalled();
+		// With a real endpoint it's available whatever allowStub says.
+		expect(
+			createAgentClient(base({ url: 'https://agent.example', allowStub: false })).available
+		).toBe(true);
+	});
+
 	it('posts the request with the reader token and parses the reply', async () => {
 		const fetch = vi.fn(async () => json(agent.picksResponse));
 		const c = createAgentClient(base({ url: 'https://agent.example/run', fetch }));

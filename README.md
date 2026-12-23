@@ -119,6 +119,8 @@ Tables: `reading.app_settings`, `reading.agent_picks` (migrations `20261222*`).
 
 - **Marketing page:** the "New in Good Pages" section (picks and Your Year in Pages, with a link to What's new) shows only while the AI switch is on. Signed-out visitors can read that one value (`app_settings.ai_enabled`, migration `20261223000100`) and nothing else in `reading`.
 
+- **Sample picks only in development:** the app's built-in stub agent answers only under `npm run dev`. On the live site, with no agent connected (`PUBLIC_AGENT_URL` unset), picks behave as if AI were off. The database also refuses any pick saved with `agent_version = 'stub'` (migration `20261223000200`).
+
 ## Up next and library holds
 
 **Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.
