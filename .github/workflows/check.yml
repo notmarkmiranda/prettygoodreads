@@ -32,3 +32,45 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build
+
+  # The MCP server must show each reader only their own rows. This starts a
+  # throwaway local Supabase stack (migrations apply on start), signs up two
+  # made-up readers and a local admin, and runs every MCP tool as each reader.
+  # The keys are the local stack's own, printed by `supabase status`; nothing
+  # here reaches the production project.
+  mcp-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_CLI: supabase@2.122.1
+      MCP_TEST_ADMIN_EMAIL: admin@example.test
+      MCP_TEST_ADMIN_PASSWORD: local-admin-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start local Supabase
+        run: npx --yes "$SUPABASE_CLI" start
+      - name: Read the local stack's URL and public key
+        run: |
+          npx --yes "$SUPABASE_CLI" status -o json > "$RUNNER_TEMP/supabase.json"
+          url=$(jq -r '.API_URL' "$RUNNER_TEMP/supabase.json")
+          key=$(jq -r '.ANON_KEY // .PUBLISHABLE_KEY' "$RUNNER_TEMP/supabase.json")
+          test -n "$url" && test "$url" != null && test -n "$key" && test "$key" != null
+          echo "MCP_TEST_SUPABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "MCP_TEST_ANON_KEY=$key" >> "$GITHUB_ENV"
+      - name: Create a local admin
+        run: |
+          curl -sSf "$MCP_TEST_SUPABASE_URL/auth/v1/signup" \
+            -H "apikey: $MCP_TEST_ANON_KEY" -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$MCP_TEST_ADMIN_EMAIL\",\"password\":\"$MCP_TEST_ADMIN_PASSWORD\"}" > /dev/null
+          docker exec supabase_db_goodpages psql -U postgres -v ON_ERROR_STOP=1 -c \
+            "insert into reading.admins (user_id) select id from auth.users where email = '$MCP_TEST_ADMIN_EMAIL'"
+      - name: MCP isolation test
+        run: npm run test:mcp-integration
+      - name: Stop local Supabase
+        if: always()
+        run: npx --yes "$SUPABASE_CLI" stop --no-backup

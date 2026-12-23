@@ -1,0 +1,10 @@
+{
+	// Vercel compiles api/*.ts with this file. The Node runtime (api/mcp.ts) does
+	// it file by file without bundling, so ".ts" imports are emitted as ".js" for
+	// Node to load. Kept out of the root tsconfig, where the app's "$lib/….ts"
+	// imports would trip it.
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"rewriteRelativeImportExtensions": true
+	}
+}

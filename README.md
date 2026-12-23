@@ -11,6 +11,7 @@ A personal reading tracker that replaces the "Book Progress" Google Sheet. Progr
    - `PUBLIC_SUPABASE_URL`
    - `PUBLIC_SUPABASE_ANON_KEY` (the publishable key, **never** the service-role key)
    - `PUBLIC_GOOGLE_BOOKS_KEY` (optional; see [Book search](#book-search))
+   - `PUBLIC_AGENT_URL` (optional; see [Next-book picks](#next-book-picks-and-the-ai-switch))
 3. `npm run dev`
 
 ## Database
@@ -76,6 +77,18 @@ Books have `tags` (text array, stored lowercase and trimmed, at most 30) and `re
 
 Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; prompts can only point at your own books), `books.reread_of`; View as reads them through `admin_view_challenges` / `admin_view_challenge_prompts`. Migration `20261207000000`.
 
+## Your Year in Pages
+
+`/year/<year>` shows a reading year as full-screen cards, one per screen: tap the right side or swipe left for the next, the left side for the previous (arrow keys and Escape on a keyboard), with progress segments across the top and Close. Linked from Stats ("Your 2026 in Pages", plus past years with a finished book); `YearReadyBanner.svelte` ("Your 2026 in Pages is ready") is built for Home. It's never called "Wrapped" and copies no brand's look.
+
+- **Facts** (`buildYearFacts` in `src/lib/yearInPages.ts`, contract C1): books count by finish date (each reread copy counts), up to the cutoff, leaving out books whose finish date is an estimate (`finished_on_estimated`, counted as `estimatedLeftOut`). Logged pages are the exact daily progress pages in the year, rounded once. Busiest month: most books finished, ties to more logged pages. Streak: longest run of days with a log. Favorite: the 😀 book read fastest (only books with a real start; Goodreads imports have none), else the most recent 😀. Top author needs 2 or more books, else the most-used tag. "Didn't land": the most recent ☹️ book, said kindly.
+- **Cutoff:** past years count the whole year. The current year counts up to the admin's recap cutoff (`app_settings`, Dec 22 by default), or today while that's ahead ("so far"). When the current year has a ready saved recap (`reading.year_recaps`), its frozen facts are used.
+- **Cards** (`src/lib/yearCards.ts`): template copy for each card; a card with nothing to say is skipped, never shown with zeros. AI copy plugs in later; with AI off it stays template copy.
+- **Reader type:** the first rule that matches, from a fixed list: The Devourer (50+ books), The Series Binger (3+ by one author, a third of the year), The Comfort Rereader (2+ rereads, a fifth of the year), The Marathoner (30-day streak), The Sprinter (median 7 days or fewer, 3+ timed books), The Tome Tamer (average 450+ pages), The Burst Reader (half the year in one month, 4+ books), The Explorer (6+ books, nearly all different authors), The Steady Reader (finishes in 8+ months), The Fresh Start (2 books or fewer), else The Page Turner.
+- **Share:** each card saves as a PNG in the browser (`html-to-image`) and opens the share sheet where files can be shared, else downloads. Covers are fetched with CORS first; one whose site doesn't allow it shows its title in the picture instead (`src/lib/yearShare.ts`).
+- **View as:** reads go through `readFrom` and `admin_view_year_recap`, so it works read-only while viewing.
+- **Home banner:** "Your 2026 in Pages is ready" shows from the cutoff to Dec 31, and last year's through January (`bannerYear`). Hiding it is remembered per year on the device. It isn't an AI feature, so it shows with the AI switch off too.
+
 ## Recommendations
 
 **Recommend** on any book page creates a link (`/r/<code>`, 128-bit random code) and opens the phone's share sheet (or copies the link). The first time, it asks for your name (`settings.display_name`, also in Settings → Your name), shown as "Recommended by".
@@ -86,6 +99,23 @@ Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; promp
 - **No account yet:** sign-in is sign-up. A new email gets an account and a code, and the first load creates the person's `reading.settings` row. This needs "Allow new users to sign up" on in the Supabase project (Authentication → Sign In / Providers) and the 6-digit code (`{{ .Token }}`) in both the **Magic Link** and **Confirm signup** email templates. If sign-ups are switched off, the sign-in screen says they're paused and links to the owner's email (`src/lib/config.ts`).
 
 Migration `20261209000000`. Tables: `recommendations` (owner-only RLS), `recommendation_adds` (visible to the adder and the sharer; written only by the function).
+
+## Next-book picks and the AI switch
+
+An agent suggests what to read next: sets of up to three picks, each with title, author, pages, a one-line reason from your own history and, when there's a pace to go on, a pace note ("About 2 weeks at your pace"). Pace is only shown, never used to choose. At most one pick comes from Up next, and it's last (the agent guarantees it; the app shows the order it gets). Contracts: `contracts/README.md`.
+
+- **AI switch.** Admin → AI features (`reading.app_settings.ai_enabled`, one row; everyone reads it, only admins can update it). Off: no picks box, no Ask row, and no agent calls at all (`src/lib/agentClient.ts` refuses before anything is sent). If the row can't be read, AI stays off. The same page sets the swap and cool-down days and the Year in Pages cutoff. Loaded once per session (`src/lib/appSettings.svelte.ts`).
+- **Where picks show** (`src/lib/components/PicksBox.svelte`): on the log screen right after a log reaches 100% and finishes the book; on Add book as suggestions; and on Home between Challenges and Up next, with an X that hides the box until the next set.
+- **Buttons.** **Add to Up next** creates the book at the bottom of Up next and links it to the pick; **Skip** means never suggested again. An Up next pick offers **Start reading** instead. Answered picks leave an empty slot until the next set; with all three answered, the box hides.
+- **Ask.** The Add book search field does both jobs: results end with an "Ask for picks: '…'" row, which moves to the top when the text starts with "something", "a book" or "what should", or nothing matches (`src/lib/ask.ts`). The agent runs only when Ask is tapped.
+- **When a new set comes** (`src/lib/picks.ts`): `finished` when a book is finished; `weekly` on the first app open 7 or more days after the current set, only if something changed (a finish, a new log, or a reaction to picks); `swap` when nobody reacted to a set for the swap days (its unanswered picks become `swapped`). Otherwise the current set keeps showing. A new set retires the old set's unanswered picks as `swapped`.
+- **Outcomes** (`added`, `started`, `skipped`, `dismissed`, `swapped`, plus `later_status` from a database trigger when a picked book is finished or abandoned) are saved on `reading.agent_picks` and sent with the next agent request; `feedback_sent_at` marks them sent once the request succeeds. Starting a picked book records `started`. Dismissed and swapped books can come back after the cool-down; the box also hides any repeat the agent sends early.
+- **Agent.** `PUBLIC_AGENT_URL` is the endpoint the app POSTs to, with the reader's Supabase access token as `Authorization: Bearer`. Unset, a stub answers with the contract examples after a short delay, so every screen works without the agent.
+- **View as** shows no picks or Ask, and every picks write goes through `assertWritable()`.
+
+Tables: `reading.app_settings`, `reading.agent_picks` (migrations `20261222*`).
+
+- **Thumbs on the set:** "Good picks?" 👍 / 👎 under the picks rates the whole set (each pick already has Add or Skip). Tapping the same one again clears it. It's saved on every row of the set (`set_reaction`) and sent with the next agent request, like outcomes.
 
 ## Up next and library holds
 
@@ -117,7 +147,7 @@ Logic and tests are in `src/lib/goodreads.ts`.
 
 ## Admin dashboard
 
-`/admin` (linked from Settings for admins only) shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
+`/admin` (linked from Settings for admins only) has the AI switch and pick timings (see [Next-book picks](#next-book-picks-and-the-ai-switch)) and shows per-user counts: books by status, logs, last log, days logged and pages in the last 30 days, and the library-holds setting. It never shows book titles or reading details.
 
 - **Access** is enforced in the database. `reading.admin_stats()` is `security definer` (it has to count everyone's rows) and refuses anyone not in `reading.admins`, including direct API calls. Supabase's security advisor flags it as a callable definer function; that's expected.
 - **Last seen:** the app records its last open in `settings.last_seen_at` (at most every 15 minutes, on open and when it comes back on screen, never during View as; `src/lib/lastSeen.ts`). Before someone opens a version that records it, the dashboard falls back to their last sign-in, which goes stale because sessions last for weeks.
@@ -156,11 +186,31 @@ Settings → **Match books** (`/match`) finds covers and page counts for books w
 - **Access:** the function uses Supabase's built-in service role, which never reaches the app, and only touches books belonging to the person whose token started it.
 - **Shared code:** the function uses copies of `src/lib/matching.ts`, `openlibrary.ts` and `matchJob.ts` in `supabase/functions/_shared/`. Run `npm run sync:functions` after editing them (a test fails if they drift), then redeploy the function.
 
+**Estimated finish dates.** When Goodreads has no Date Read, the import uses the date added and sets `books.finished_on_estimated`. Year in Pages, pace and the agent's backtest leave those books out. Books imported before the flag existed are flagged once with `supabase/scripts/backfill_finished_on_estimated.sql` (bulk dates with 3 or more imported finishes).
+
 The Goodreads import saves ISBNs. Re-importing the same export offers to fill missing ISBNs on books imported earlier, matched by Goodreads ID, via `reading.set_isbns()`.
+
+## MCP server
+
+`api/mcp.ts` is a read-only [MCP](https://modelcontextprotocol.io) server for the reading agent, at `POST /api/mcp` (Streamable HTTP, Vercel Node runtime, via `mcp-handler`). Its eight tools are contract C2 (`src/lib/contracts/mcp.ts`): `get_reading_history`, `get_current_books`, `get_finish_timeline`, `get_up_next`, `search_candidates`, `get_book`, `get_year_facts`, `get_pick_history`. The logic lives in `src/lib/mcp/` and reuses `progress.ts`, `stats.ts`, `holds.ts` and `openlibrary.ts`, so numbers match the app.
+
+- **Sign-in:** every call carries the reader's Supabase access token (`Authorization: Bearer …`). It's checked with Supabase Auth, then each tool reads through a client built from that token and the anon key, so the owner-only row rules decide what it sees. A missing or bad token gets `{ "error": "unauthorized" }`. No service-role key, anywhere (a test fails if one is mentioned in `api/` or `src/lib/mcp/`), and no tool writes.
+- **AI switch:** every tool reads `reading.app_settings.ai_enabled` first and answers `{ "error": "ai_disabled" }` when it's off.
+- **Pace** (`src/lib/mcp/pace.ts`), over the last 6 calendar months: if 3 or more books have logged progress with a page count, logged pages ÷ logged days (Stats' avg pages/day); else, with 5 or more real-dated finishes, their pages ÷ days in the window; else none. Shown on a pick, never used to choose one.
+- **Already have it:** `search_candidates` and `get_book` mark `inLibrary` by Open Library work, ISBN, or the ratings title-and-author key (`src/lib/mcp/bookKey.ts`, the same as `reading.book_key`).
+- **Year facts:** returns a saved, ready recap from `reading.year_recaps` (`frozen: true`); otherwise computes the facts up to the admin's cutoff with `buildYearFacts`, the app's own code (`frozen: false`). A year that hasn't started is `not_found`.
+- **Dates:** "today" is the server's date (UTC on Vercel), since the request has no device time zone.
+- **Imports:** the Node runtime compiles files one by one without bundling, so everything `api/mcp.ts` imports names its `.ts` file; `api/tsconfig.json` rewrites them to `.js`. `src/lib/mcp/imports.spec.ts` fails on an import that would break in production.
+- **Deploy needs:** `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in Vercel (already set for the app). Nothing else. Not deployed for the agent yet.
+- **Isolation check:** the `mcp-isolation` CI job starts a throwaway local Supabase stack (`supabase/config.toml`, CLI 2.122.1; migrations apply on start), signs up two made-up readers and a local admin, and runs every tool as each reader, asserting neither sees the other's rows, plus `unauthorized` and `ai_disabled`. It's `src/lib/mcp/isolation.integration.spec.ts`, which `npm test` skips; `npm run test:mcp-integration` runs it against a local stack (needs `MCP_TEST_SUPABASE_URL`, `MCP_TEST_ANON_KEY`, `MCP_TEST_ADMIN_EMAIL`, `MCP_TEST_ADMIN_PASSWORD`).
 
 ## Sign-in
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
+
+## What's new
+
+`/whats-new` is the reader-facing changelog (linked from Settings, and public so the marketing page can link to it). Entries live in `src/lib/whatsNew.ts`, newest first: add one with every change readers will notice, in plain words, and leave out admin-only work. A test keeps it in date order.
 
 ## App updates
 
@@ -172,12 +222,13 @@ Hosted on Vercel at https://goodpages.app (the Vercel project is still named `pr
 
 ## Scripts
 
-| Command         | What it does                                               |
-| --------------- | ---------------------------------------------------------- |
-| `npm run dev`   | Dev server                                                 |
-| `npm run build` | Static build into `build/`                                 |
-| `npm test`      | Unit tests (goal and status math in `src/lib/progress.ts`) |
-| `npm run check` | Type check                                                 |
+| Command                    | What it does                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `npm run dev`              | Dev server                                                                                                         |
+| `npm run build`            | Static build into `build/`                                                                                         |
+| `npm test`                 | Unit tests (goal and status math in `src/lib/progress.ts`)                                                         |
+| `npm run check`            | Type check                                                                                                         |
+| `npm run contracts:export` | Regenerate `contracts/examples/*.json` from `src/lib/contracts/` (AI feature contracts; see `contracts/README.md`) |
 
 ## Dependencies
 
@@ -193,7 +244,7 @@ Cinder needs a recent Svelte 5 (see its `peerDependencies`), so a Cinder upgrade
 
 ## Checks
 
-GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, format check and a build on every push and pull request. Production deploys from `main`, so merge only when the check is green.
+GitHub Actions (`.github/workflows/check.yml`) runs the unit tests, type check, format check and a build on every push and pull request, plus the MCP isolation test against a local Supabase stack (see MCP server). Production deploys from `main`, so merge only when the check is green.
 
 ## Backup
 

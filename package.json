@@ -18,7 +18,9 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
-		"sync:functions": "node scripts/sync-functions-shared.mjs"
+		"test:mcp-integration": "MCP_INTEGRATION=1 vitest run src/lib/mcp/isolation.integration.spec.ts",
+		"sync:functions": "node scripts/sync-functions-shared.mjs",
+		"contracts:export": "UPDATE_CONTRACTS=1 vitest run src/lib/contracts"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "^4.0.1",
@@ -37,7 +39,11 @@
 	},
 	"dependencies": {
 		"@lostgradient/cinder": "0.30.0",
-		"@supabase/supabase-js": "2.119.2"
+		"@modelcontextprotocol/server": "2.6.0",
+		"@supabase/supabase-js": "2.119.2",
+		"html-to-image": "2.3.2",
+		"mcp-handler": "2.6.0",
+		"zod": "4.6.7"
 	},
 	"engines": {
 		"node": ">=22"

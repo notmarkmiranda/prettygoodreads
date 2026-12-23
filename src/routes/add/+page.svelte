@@ -20,6 +20,9 @@
 	import { arrangeUpNext, rankForPosition } from '#lib/holds.ts';
 	import { settings, loadSettings } from '#lib/settings.svelte.ts';
 	import { addDays, localToday } from '#lib/progress.ts';
+	import PicksBox from '#lib/components/PicksBox.svelte';
+	import { picksAvailable, requestPicks, showPicks } from '#lib/picksFlow.svelte.ts';
+	import { askLabel, askText, looksLikeQuestion, showAskRow } from '#lib/ask.ts';
 
 	const today = localToday();
 
@@ -83,11 +86,25 @@
 	let busy = $state(false);
 	let saveError = $state('');
 
+	// Picks: the current set as suggestions, and Ask from the search field (AI on only).
+	showPicks();
+	// The text of the last Ask; its picks show in place of the results.
+	let asked = $state<string | null>(null);
+	const showAsk = $derived(picksAvailable() && showAskRow(query));
+	const askFirst = $derived(
+		looksLikeQuestion(query, { done: !searching && !searchError, results: results.length })
+	);
+	function ask() {
+		asked = askText(query);
+		requestPicks('ask', { ask: asked });
+	}
+
 	// Debounced search (~300 ms), cancelling any request still in flight.
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let inflight: AbortController | undefined;
 	function onQuery(v: string) {
 		query = v;
+		asked = null;
 		clearTimeout(timer);
 		inflight?.abort();
 		if (v.trim().length < 2) {
@@ -281,7 +298,26 @@
 		size="lg"
 	/>
 
-	{#if searching}
+	{#snippet askRow()}
+		<button type="button" class="ask" onclick={ask}>
+			<span class="ask-icon" aria-hidden="true">✦</span>
+			<span class="ask-label">{askLabel(query)}</span>
+		</button>
+	{/snippet}
+
+	{#if asked}
+		<PicksBox heading={`Picks for '${asked}'`} showMessage />
+		<div class="back-to-search">
+			<Button variant="ghost" size="sm" label="← Back to results" onclick={() => (asked = null)} />
+		</div>
+	{:else if query.trim().length < 2}
+		<PicksBox heading="Suggestions" />
+	{/if}
+
+	{#if asked}
+		<!-- Ask results replace the search results until the text changes. -->
+	{:else if searching}
+		{#if showAsk && askFirst}{@render askRow()}{/if}
 		<SearchPlaceholder />
 	{:else if searchError}
 		<Alert variant="warning">{searchError}</Alert>
@@ -289,7 +325,8 @@
 		<p class="muted status">No matches. Try another spelling, or enter it manually.</p>
 	{/if}
 
-	{#if !searching}
+	{#if !searching && !asked}
+		{#if showAsk && askFirst}{@render askRow()}{/if}
 		<ul class="results">
 			{#each results as r (r.externalId)}
 				<li class="result">
@@ -319,6 +356,7 @@
 				</li>
 			{/each}
 		</ul>
+		{#if showAsk && !askFirst}{@render askRow()}{/if}
 		{#if shareLink}
 			<p class="share-link">
 				Copy this link: <input
@@ -334,6 +372,38 @@
 {/if}
 
 <style>
+	.ask {
+		display: flex;
+		gap: 0.75rem;
+		align-items: center;
+		width: 100%;
+		margin: 0.75rem 0;
+		padding: 0.75rem;
+		border: 1px dashed var(--cinder-border-muted);
+		border-radius: 0.5rem;
+		background: none;
+		color: var(--cinder-accent-text);
+		font: inherit;
+		font-weight: 600;
+		text-align: start;
+		cursor: pointer;
+	}
+	.ask:hover,
+	.ask:focus-visible {
+		background: var(--cinder-surface-hover);
+	}
+	.ask-icon {
+		flex: none;
+		width: 2.5rem;
+		text-align: center;
+	}
+	.ask-label {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.back-to-search {
+		margin: 0.25rem 0 0.5rem -12px;
+	}
 	.status {
 		padding: 1rem 0;
 	}
