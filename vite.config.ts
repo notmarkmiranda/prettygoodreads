@@ -48,6 +48,16 @@ export default defineConfig({
 			}
 		)
 	],
+	build: {
+		rollupOptions: {
+			// The LangGraph SDK's entry re-exports everything (streaming, @langchain/core),
+			// and declares no sideEffects, so without this the agent client's lazy chunk
+			// carries ~440 KB the app never runs. Its modules have no import-time effects.
+			treeshake: {
+				moduleSideEffects: (id) => !/node_modules[\\/]@langchain[\\/]/.test(id)
+			}
+		}
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

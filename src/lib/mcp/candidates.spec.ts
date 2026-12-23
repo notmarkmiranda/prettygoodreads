@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bookRow, fakeDb, APP_ON } from './fakeDb.ts';
 import { toBookRow } from './db.ts';
-import { inLibrary, libraryIndex, toCandidate, workId } from './candidates.ts';
+import {
+	editionPages,
+	fillPages,
+	inLibrary,
+	libraryIndex,
+	MAX_PAGE_LOOKUPS,
+	pagesFromEditions,
+	toCandidate,
+	workId
+} from './candidates.ts';
 import { runTool } from './run.ts';
 import { mcp as examples } from '../contracts/examples.ts';
 import type { BookResult } from '../openlibrary.ts';
@@ -182,5 +191,116 @@ describe('search_candidates and get_book', () => {
 		expect(await runTool('get_book', db, { openLibraryId: 'OL1W' })).toMatchObject({
 			error: 'not_found'
 		});
+	});
+});
+
+describe('page counts from other editions', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const noPages = (n: number): BookResult => ({
+		externalId: `/works/OL${n}W`,
+		title: `Book ${n}`,
+		author: 'A',
+		authors: ['A'],
+		coverUrl: null,
+		pages: null
+	});
+	/** Editions by work number; anything else 404s. Records the URLs asked for. */
+	function stubEditions(byWork: Record<number, unknown[]>, opts: { failing?: number[] } = {}) {
+		const calls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: URL | string) => {
+				const u = String(url);
+				calls.push(u);
+				const m = u.match(/\/works\/OL(\d+)W\/editions\.json/);
+				if (m && opts.failing?.includes(Number(m[1]))) throw new TypeError('network down');
+				if (m && byWork[Number(m[1])]) return Response.json({ entries: byWork[Number(m[1])] });
+				return new Response('not found', { status: 404 });
+			})
+		);
+		return calls;
+	}
+
+	it('editionPages: the median of plausible counts, null when none', () => {
+		expect(editionPages(undefined)).toBeNull();
+		expect(editionPages([])).toBeNull();
+		expect(editionPages([{}, { number_of_pages: null }, { number_of_pages: '300' }])).toBeNull();
+		expect(editionPages([{ number_of_pages: 320 }])).toBe(320);
+		expect(
+			editionPages([{ number_of_pages: 400 }, { number_of_pages: 300 }, { number_of_pages: 1000 }])
+		).toBe(400);
+		expect(editionPages([{ number_of_pages: 300 }, { number_of_pages: 311 }])).toBe(306);
+		// Zero, negative, fractional and absurd counts are ignored.
+		expect(
+			editionPages([
+				{ number_of_pages: 0 },
+				{ number_of_pages: -5 },
+				{ number_of_pages: 12.5 },
+				{ number_of_pages: 99999 },
+				{ number_of_pages: 250 }
+			])
+		).toBe(250);
+	});
+
+	it('pagesFromEditions asks the editions endpoint and gives null on any failure', async () => {
+		const calls = stubEditions({ 1: [{ number_of_pages: 210 }] }, { failing: [3] });
+		expect(await pagesFromEditions('OL1W')).toBe(210);
+		expect(calls[0]).toMatch(/^https:\/\/openlibrary\.org\/works\/OL1W\/editions\.json\?/);
+		expect(await pagesFromEditions('OL2W')).toBeNull(); // 404
+		expect(await pagesFromEditions('OL3W')).toBeNull(); // network error
+	});
+
+	it('fillPages: only results without pages, at most the first few, others untouched', async () => {
+		const editions = Object.fromEntries(
+			Array.from({ length: 8 }, (_, i) => [i + 1, [{ number_of_pages: 100 + i }]])
+		);
+		const calls = stubEditions(editions);
+		const withPages = { ...noPages(99), pages: 500 };
+		const input = [withPages, ...Array.from({ length: 8 }, (_, i) => noPages(i + 1))];
+		const out = await fillPages(input);
+		expect(out[0]).toBe(withPages);
+		expect(out.slice(1, 1 + MAX_PAGE_LOOKUPS).map((r) => r.pages)).toEqual([
+			100, 101, 102, 103, 104
+		]);
+		expect(out.slice(1 + MAX_PAGE_LOOKUPS).map((r) => r.pages)).toEqual([null, null, null]);
+		expect(calls).toHaveLength(MAX_PAGE_LOOKUPS);
+		expect(calls.some((u) => u.includes('OL99W'))).toBe(false);
+	});
+
+	it('fillPages leaves pages null when the editions have none or fail', async () => {
+		stubEditions({ 1: [{}] }, { failing: [2] });
+		const out = await fillPages([noPages(1), noPages(2), noPages(3)]);
+		expect(out.map((r) => r.pages)).toEqual([null, null, null]);
+	});
+
+	it('search_candidates and get_book fill missing pages; the contract shape is unchanged', async () => {
+		const doc = { key: '/works/OL5W', title: 'No Pages', author_name: ['A. Writer'] };
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: URL | string) => {
+				const u = String(url);
+				if (u.includes('/search.json')) return Response.json({ docs: [doc] });
+				if (u.includes('/works/OL5W/editions.json'))
+					return Response.json({
+						entries: [{ number_of_pages: 280 }, { number_of_pages: 300 }, {}]
+					});
+				if (u.includes('/works/OL5W.json')) return Response.json({ title: 'No Pages' });
+				return new Response('not found', { status: 404 });
+			})
+		);
+		const { db } = fakeDb({ app_settings: [APP_ON], books: [] });
+		const search = (await runTool('search_candidates', db, { query: 'no pages' })) as {
+			results: Record<string, unknown>[];
+		};
+		expect(search.results[0].pages).toBe(290);
+		expect(Object.keys(search.results[0]).sort()).toEqual(
+			Object.keys(examples.search_candidates.results[0]).sort()
+		);
+		const book = (await runTool('get_book', db, { openLibraryId: 'OL5W' })) as {
+			book: Record<string, unknown>;
+		};
+		expect(book.book.pages).toBe(290);
+		expect(Object.keys(book.book).sort()).toEqual(Object.keys(examples.get_book.book).sort());
 	});
 });

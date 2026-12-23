@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import { loadAppSettings } from './appSettings.svelte.ts';
 import { createAgentClient } from './agentClient.ts';
 
-export { AiDisabledError } from './agentClient.ts';
+export { AiDisabledError, type AgentConversation } from './agentClient.ts';
 
 export const agentClient = createAgentClient({
 	url: PUBLIC_AGENT_URL,

@@ -95,7 +95,9 @@
 		{/if}
 
 		{#if picks.loading}
-			<SearchPlaceholder label="Finding picks…" />
+			<SearchPlaceholder
+				label="Finding picks… This takes a minute or two; you can keep using the app."
+			/>
 		{:else}
 			<ol>
 				{#each picks.shown as p (p.id)}
