@@ -108,7 +108,7 @@
 						<div class="body">
 							<strong class="title">{p.title}</strong>
 							{#if details(p)}<span class="muted small">{details(p)}</span>{/if}
-							{#if p.from_up_next}<span class="tag">On your Up next</span>{/if}
+							{#if p.from_up_next && p.book_id}<span class="tag">On your Up next</span>{/if}
 							<p class="reason">{p.reason}</p>
 							{#if p.pace_note}<p class="muted small pace">{p.pace_note}</p>{/if}
 							<div class="actions">

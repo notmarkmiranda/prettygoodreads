@@ -15,6 +15,7 @@
 
 <style>
 	.year-ready {
+		margin-top: 2rem;
 		display: flex;
 		align-items: stretch;
 		border: 1px solid var(--cinder-accent-border);
