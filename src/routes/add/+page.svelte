@@ -21,7 +21,12 @@
 	import { settings, loadSettings } from '#lib/settings.svelte.ts';
 	import { addDays, localToday } from '#lib/progress.ts';
 	import PicksBox from '#lib/components/PicksBox.svelte';
-	import { picksAvailable, requestPicks, showPicks } from '#lib/picksFlow.svelte.ts';
+	import {
+		picksAvailable,
+		requestPicks,
+		showPicks,
+		startAskSession
+	} from '#lib/picksFlow.svelte.ts';
 	import { askLabel, askText, looksLikeQuestion, showAskRow } from '#lib/ask.ts';
 
 	const today = localToday();
@@ -88,6 +93,8 @@
 
 	// Picks: the current set as suggestions, and Ask from the search field (AI on only).
 	showPicks();
+	// Follow-up Asks on this visit continue the same conversation with the agent.
+	startAskSession();
 	// The text of the last Ask; its picks show in place of the results.
 	let asked = $state<string | null>(null);
 	const showAsk = $derived(picksAvailable() && showAskRow(query));

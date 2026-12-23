@@ -5,7 +5,7 @@
  * Nothing here runs while the admin AI switch is off or during View as.
  */
 import type { PickTrigger } from './contracts/agentApi.ts';
-import { agentClient, AiDisabledError } from './agent.ts';
+import { agentClient, AiDisabledError, type AgentConversation } from './agent.ts';
 import { appSettings, loadAppSettings } from './appSettings.svelte.ts';
 import {
 	addPickToUpNext,
@@ -48,6 +48,14 @@ const show = (rows: SavedPick[]) =>
 	(picks.shown = visiblePicks(rows, new Date(), appSettings.pick_cooldown_days));
 
 let openChecked = false;
+// Ask follow-ups in one Add book visit share a thread on the agent.
+let askConversation: AgentConversation = { threadId: null };
+
+/** A fresh Ask conversation (each time Add book opens). */
+export function startAskSession(): void {
+	askConversation = { threadId: null };
+}
+
 // One agent request at a time (Home's open check and a finish can overlap).
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -93,13 +101,16 @@ export function requestPicks(
 			const byId = new Map([...rows, ...unreported].map((r) => [r.id, r]));
 			const outcomes = outcomesFor(trigger, [...byId.values()]);
 			const previous = openPicks(currentSet(rows)).map((p) => p.id);
-			const res = await agentClient.picks({
-				kind: 'picks',
-				trigger,
-				...(opts.finishedBookId ? { finishedBookId: opts.finishedBookId } : {}),
-				...(opts.ask ? { ask: opts.ask } : {}),
-				outcomes
-			});
+			const res = await agentClient.picks(
+				{
+					kind: 'picks',
+					trigger,
+					...(opts.finishedBookId ? { finishedBookId: opts.finishedBookId } : {}),
+					...(opts.ask ? { ask: opts.ask } : {}),
+					outcomes
+				},
+				trigger === 'ask' ? { conversation: askConversation } : {}
+			);
 			await markFeedbackSent(unreported.map((r) => r.id));
 			if (res.picks.length) await savePickSet(res, trigger);
 			// A swap was reported with this request; a replacement goes with the next one.
