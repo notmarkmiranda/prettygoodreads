@@ -15,6 +15,7 @@ import {
 	pickChangeSignals,
 	savePickSet,
 	setPickOutcome,
+	setPickSetReaction,
 	type Book
 } from './data.ts';
 import {
@@ -139,4 +140,13 @@ export async function dismissPicks(): Promise<void> {
 	const ids = picks.shown.map((p) => p.id);
 	await setPickOutcome(ids, 'dismissed');
 	picks.shown = [];
+}
+
+/** Thumbs on the current set ("Good picks?"); tapping the same one again clears it. */
+export async function reactToSet(reaction: 'up' | 'down'): Promise<void> {
+	const setId = picks.shown[0]?.set_id;
+	if (!setId) return;
+	const next = picks.shown[0].set_reaction === reaction ? null : reaction;
+	await setPickSetReaction(setId, next);
+	picks.shown = picks.shown.map((p) => ({ ...p, set_reaction: next }));
 }

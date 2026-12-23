@@ -668,6 +668,8 @@ export async function ratingCounts(keys: RatingKey[]): Promise<RatingCounts[]> {
 
 const toPick = (r: Record<string, unknown>): SavedPick => ({
 	...(r as unknown as SavedPick),
+	set_reaction: r.set_reaction === 'up' || r.set_reaction === 'down' ? r.set_reaction : null,
+	set_reaction_at: (r.set_reaction_at as string) ?? null,
 	position: Number(r.position),
 	total_pages: n(r.total_pages),
 	from_up_next: r.from_up_next === true
@@ -700,7 +702,7 @@ export async function listUnreportedOutcomes(): Promise<SavedPick[]> {
 			.from('agent_picks')
 			.select('*')
 			.is('feedback_sent_at', null)
-			.or('outcome.not.is.null,later_status.not.is.null')
+			.or('outcome.not.is.null,later_status.not.is.null,set_reaction.not.is.null')
 			.order('shown_at')
 	) as Record<string, unknown>[];
 	return rows.map(toPick);
@@ -744,6 +746,24 @@ export async function setPickOutcome(
 				...(opts.bookId ? { book_id: opts.bookId } : {})
 			})
 			.in('id', ids)
+	);
+}
+
+/** Thumbs on a whole set (null clears it); sent with the next agent request. */
+export async function setPickSetReaction(
+	setId: string,
+	reaction: 'up' | 'down' | null
+): Promise<void> {
+	assertWritable();
+	check(
+		await db()
+			.from('agent_picks')
+			.update({
+				set_reaction: reaction,
+				set_reaction_at: reaction ? new Date().toISOString() : null,
+				feedback_sent_at: null
+			})
+			.eq('set_id', setId)
 	);
 }
 

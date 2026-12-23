@@ -46,6 +46,8 @@ function pick(over: Partial<SavedPick> = {}): SavedPick {
 		outcome: null,
 		outcome_at: null,
 		later_status: null,
+		set_reaction: null,
+		set_reaction_at: null,
 		feedback_sent_at: null,
 		...over
 	};
@@ -231,8 +233,33 @@ describe('outcomes for the agent', () => {
 		];
 		expect(unreportedOutcomes(rows).map((r) => r.id)).toEqual([rows[0].id, rows[2].id]);
 		expect(outcomesFor('weekly', rows)).toEqual([
-			{ traceId: 'trace-a', setId: 'set-a', position: 1, outcome: 'skipped', laterStatus: null },
-			{ traceId: 'trace-a', setId: 'set-a', position: 1, outcome: 'added', laterStatus: 'finished' }
+			{
+				traceId: 'trace-a',
+				setId: 'set-a',
+				position: 1,
+				outcome: 'skipped',
+				laterStatus: null,
+				setReaction: null
+			},
+			{
+				traceId: 'trace-a',
+				setId: 'set-a',
+				position: 1,
+				outcome: 'added',
+				laterStatus: 'finished',
+				setReaction: null
+			}
+		]);
+	});
+
+	it('sends a thumbs on the set even before any pick is answered', () => {
+		const rows = [
+			pick({ set_reaction: 'down' }),
+			pick({ set_reaction: 'up', feedback_sent_at: iso(1) })
+		];
+		expect(unreportedOutcomes(rows).map((r) => r.id)).toEqual([rows[0].id]);
+		expect(outcomesFor('weekly', rows)).toEqual([
+			expect.objectContaining({ outcome: null, setReaction: 'down' })
 		]);
 	});
 

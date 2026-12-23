@@ -227,7 +227,8 @@ export const agent = {
 				setId: '6f1c2d3e-2222-4b2b-8b00-000000000001',
 				position: 1,
 				outcome: 'skipped',
-				laterStatus: null
+				laterStatus: null,
+				setReaction: 'up'
 			}
 		]
 	} satisfies PicksRequest,

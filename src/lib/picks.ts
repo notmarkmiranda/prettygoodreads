@@ -44,6 +44,9 @@ export interface SavedPick {
 	outcome: PickOutcome | null;
 	outcome_at: string | null;
 	later_status: 'finished' | 'abandoned' | null;
+	/** Thumbs on the whole set, stored on each of its rows. */
+	set_reaction: 'up' | 'down' | null;
+	set_reaction_at: string | null;
 	feedback_sent_at: string | null;
 }
 
@@ -182,7 +185,9 @@ export function visiblePicks(history: SavedPick[], now: Date, cooldownDays: numb
 
 /** Outcomes the agent hasn't heard about yet (sent with the next request). */
 export function unreportedOutcomes(rows: SavedPick[]): SavedPick[] {
-	return rows.filter((r) => r.feedback_sent_at === null && (r.outcome || r.later_status));
+	return rows.filter(
+		(r) => r.feedback_sent_at === null && (r.outcome || r.later_status || r.set_reaction)
+	);
 }
 
 export const toReport = (r: SavedPick, outcome = r.outcome): PickOutcomeReport => ({
@@ -190,7 +195,8 @@ export const toReport = (r: SavedPick, outcome = r.outcome): PickOutcomeReport =
 	setId: r.set_id,
 	position: r.position,
 	outcome,
-	laterStatus: r.later_status
+	laterStatus: r.later_status,
+	setReaction: r.set_reaction ?? null
 });
 
 /**

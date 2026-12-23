@@ -115,6 +115,8 @@ An agent suggests what to read next: sets of up to three picks, each with title,
 
 Tables: `reading.app_settings`, `reading.agent_picks` (migrations `20261222*`).
 
+- **Thumbs on the set:** "Good picks?" 👍 / 👎 under the picks rates the whole set (each pick already has Add or Skip). Tapping the same one again clears it. It's saved on every row of the set (`set_reaction`) and sent with the next agent request, like outcomes.
+
 ## Up next and library holds
 
 **Priority order.** Up-next books have `up_next_rank` 1..n per user, with no gaps. Every move goes through one database function, `reading.place_up_next(book, rank)` (null = bottom, out-of-range clamps), so the order can't end up half-moved. Triggers put new up-next books at the bottom and close the gap when a book is started or deleted. The Up next page (`/up-next`) has fuzzy find (`src/lib/fuzzy.ts`) → move to # / Top / Bottom, ↑/↓ in Reorder mode, and undo. Adding a book can choose Top, Bottom or a number. Ready holds are pinned above the numbered order; `rankForPosition` in `src/lib/holds.ts` maps "position k" to a rank around them.

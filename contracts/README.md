@@ -28,3 +28,4 @@ The TypeScript in `src/lib/contracts/` is the source of truth. `examples/*.json`
 2. **An eighth MCP tool, `get_pick_history`.** The agent needs past picks to apply the never-suggest rules, and reads them as the reader like everything else.
 3. **`inLibrary` on search results.** The MCP server marks candidates the reader already has, using the same title-and-author key as ratings, so the agent doesn't have to compare libraries itself.
 4. **Per-card reactions in their own table** (`recap_card_feedback`), alongside saved recaps.
+5. **Thumbs on a set of picks** (added Dec 23, approved by Mark): `agent_picks.set_reaction` and an optional `setReaction` on `PickOutcomeReport`, sent with outcomes and posted to LangSmith once per set.

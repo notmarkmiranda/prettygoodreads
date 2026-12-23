@@ -2,7 +2,14 @@
 	import Button from '@lostgradient/cinder/button';
 	import Alert from '@lostgradient/cinder/alert';
 	import SearchPlaceholder from './SearchPlaceholder.svelte';
-	import { addPick, dismissPicks, picks, picksAvailable, skipPick } from '#lib/picksFlow.svelte.ts';
+	import {
+		addPick,
+		dismissPicks,
+		picks,
+		picksAvailable,
+		reactToSet,
+		skipPick
+	} from '#lib/picksFlow.svelte.ts';
 	import type { SavedPick } from '#lib/picks.ts';
 	import type { Book } from '#lib/data.ts';
 
@@ -43,6 +50,16 @@
 			busy = null;
 		}
 	}
+
+	async function react(r: 'up' | 'down') {
+		error = '';
+		try {
+			await reactToSet(r);
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+	const reaction = $derived(picks.shown[0]?.set_reaction ?? null);
 
 	async function dismiss() {
 		error = '';
@@ -127,6 +144,30 @@
 			</ol>
 		{/if}
 
+		{#if picks.shown.length && !picks.loading}
+			<div class="thumbs" role="group" aria-label="Rate these picks">
+				<span class="muted small">Good picks?</span>
+				<button
+					type="button"
+					class:on={reaction === 'up'}
+					aria-pressed={reaction === 'up'}
+					aria-label="Good picks"
+					onclick={() => react('up')}
+				>
+					👍
+				</button>
+				<button
+					type="button"
+					class:on={reaction === 'down'}
+					aria-pressed={reaction === 'down'}
+					aria-label="Not good picks"
+					onclick={() => react('down')}
+				>
+					👎
+				</button>
+			</div>
+		{/if}
+
 		{#if added && picks.shown.length}
 			<p class="muted small added">
 				Added <a href={`/book/${added.id}`}>{added.title}</a> to the bottom of Up next.
@@ -139,6 +180,30 @@
 {/if}
 
 <style>
+	.thumbs {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.thumbs button {
+		display: grid;
+		place-items: center;
+		width: 2.75rem;
+		height: 2.75rem;
+		border: 1px solid var(--cinder-border-muted);
+		border-radius: 999px;
+		background: none;
+		font-size: 1.1rem;
+		cursor: pointer;
+	}
+	.thumbs button.on {
+		border-color: var(--cinder-accent-solid);
+		background: var(--cinder-accent-background);
+	}
+	.thumbs button:focus-visible {
+		outline: 2px solid var(--cinder-accent-solid);
+		outline-offset: 2px;
+	}
 	.picks {
 		display: grid;
 		gap: 0.5rem;

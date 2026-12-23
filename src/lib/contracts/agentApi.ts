@@ -33,6 +33,11 @@ export interface PickOutcomeReport {
 	outcome: PickOutcome | null;
 	/** Set when a picked book later became finished or abandoned. */
 	laterStatus: 'finished' | 'abandoned' | null;
+	/**
+	 * The reader's thumbs on the whole set (added Dec 23, approved by Mark).
+	 * Repeated on each report of the set; post it once per set.
+	 */
+	setReaction?: 'up' | 'down' | null;
 }
 
 export interface PicksRequest {
