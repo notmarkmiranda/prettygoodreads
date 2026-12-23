@@ -195,6 +195,11 @@ export interface GetPickHistoryOutput {
 		openLibraryId: string | null;
 		shownAt: string;
 		outcome: PickOutcome | null;
+		/**
+		 * When the reader acted (added Dec 23, approved by Mark), so the
+		 * cool-down for dismissed or swapped books starts then. Null while unanswered.
+		 */
+		outcomeAt?: string | null;
 		laterStatus: 'finished' | 'abandoned' | null;
 	}[];
 	/** From the admin settings: when an unanswered set is swapped, and how long a swapped-out book stays away. */

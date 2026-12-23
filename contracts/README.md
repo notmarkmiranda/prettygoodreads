@@ -29,3 +29,4 @@ The TypeScript in `src/lib/contracts/` is the source of truth. `examples/*.json`
 3. **`inLibrary` on search results.** The MCP server marks candidates the reader already has, using the same title-and-author key as ratings, so the agent doesn't have to compare libraries itself.
 4. **Per-card reactions in their own table** (`recap_card_feedback`), alongside saved recaps.
 5. **Thumbs on a set of picks** (added Dec 23, approved by Mark): `agent_picks.set_reaction` and an optional `setReaction` on `PickOutcomeReport`, sent with outcomes and posted to LangSmith once per set.
+6. **When the reader acted on a pick** (added Dec 23, approved by Mark): optional `outcomeAt` on `get_pick_history`, so the cool-down for dismissed or swapped books starts when the reader acted, not when the pick was shown.

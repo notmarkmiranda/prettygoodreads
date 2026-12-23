@@ -1,11 +1,24 @@
 <script lang="ts">
 	import SignIn from '#lib/components/SignIn.svelte';
+	import { db } from '#lib/supabase.ts';
 
 	// Marketing page: the home page for signed-out visitors, and /about for everyone.
 	// "Sign in" swaps in the sign-in form in place (no route change, so it works offline
 	// from the app shell). Signed-in readers get "Open Good Pages" instead.
 	let { signedIn = false, skipToSignIn = false }: { signedIn?: boolean; skipToSignIn?: boolean } =
 		$props();
+
+	// The "New" section follows the admin AI switch (readable without signing in:
+	// only that one value). Hidden until it loads, and if it can't be read.
+	let aiOn = $state(false);
+	(async () => {
+		try {
+			const { data, error } = await db().from('app_settings').select('ai_enabled').maybeSingle();
+			aiOn = !error && data?.ai_enabled === true;
+		} catch {
+			aiOn = false;
+		}
+	})();
 
 	let signingIn = $state(false);
 	// Someone opening the installed app already knows what it is: go straight to sign-in.
@@ -159,6 +172,28 @@
 				{/each}
 			</ul>
 		</section>
+
+		{#if aiOn}
+			<section class="new" aria-labelledby="new-h">
+				<h2 id="new-h">New in Good Pages</h2>
+				<ul>
+					<li>
+						<span class="icon" aria-hidden="true">✨</span>
+						<h3>Picks from your own reading</h3>
+						<p>
+							Three books to read next, each with a reason from what you've read and liked. Ask for
+							something specific, like "under 300 pages".
+						</p>
+					</li>
+					<li>
+						<span class="icon" aria-hidden="true">📅</span>
+						<h3>Your 2026 in Pages</h3>
+						<p>Your reading year as a set of cards to tap through and share.</p>
+					</li>
+				</ul>
+				<p class="more"><a href="/whats-new">See what's new →</a></p>
+			</section>
+		{/if}
 
 		<section class="install">
 			<h2>Lives on your home screen</h2>
@@ -463,6 +498,34 @@
 		color: var(--cinder-text-muted);
 		line-height: 1.5;
 		font-size: 0.95rem;
+	}
+
+	.new {
+		padding-block: 2rem;
+		border-top: 1px solid var(--cinder-border-muted);
+	}
+	.new ul {
+		list-style: none;
+		margin: 1.25rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	}
+	.new li {
+		padding: 1.1rem;
+		border-radius: 0.9rem;
+		background: var(--cinder-accent-background);
+		border: 1px solid var(--cinder-accent-border);
+	}
+	.new li p {
+		margin: 0;
+		color: var(--cinder-text-muted);
+		line-height: 1.5;
+		font-size: 0.95rem;
+	}
+	.more {
+		margin: 1rem 0 0;
 	}
 
 	.install {

@@ -209,6 +209,7 @@ export const mcp = {
 				openLibraryId: '/works/OL17860744W',
 				shownAt: '2026-12-20T18:04:00Z',
 				outcome: 'skipped',
+				outcomeAt: '2026-12-20T18:06:00Z',
 				laterStatus: null
 			}
 		],

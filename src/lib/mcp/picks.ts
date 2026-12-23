@@ -22,6 +22,7 @@ export function buildPickHistory(
 			openLibraryId: (r.open_library_id as string) ?? null,
 			shownAt: r.shown_at as string,
 			outcome: OUTCOMES.includes(r.outcome as PickOutcome) ? (r.outcome as PickOutcome) : null,
+			outcomeAt: (r.outcome_at as string | null) ?? null,
 			laterStatus:
 				r.later_status === 'finished' || r.later_status === 'abandoned' ? r.later_status : null
 		})),
@@ -41,7 +42,9 @@ export async function getPickHistory(
 		rows = await fetchAll<Record<string, unknown>>((from, to) =>
 			ctx.db
 				.from('agent_picks')
-				.select('set_id,position,title,author,open_library_id,shown_at,outcome,later_status,id')
+				.select(
+					'set_id,position,title,author,open_library_id,shown_at,outcome,outcome_at,later_status,id'
+				)
 				.gte('shown_at', since)
 				.order('shown_at', { ascending: false })
 				.order('position')

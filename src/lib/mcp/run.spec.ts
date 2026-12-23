@@ -68,6 +68,7 @@ describe('get_pick_history', () => {
 		open_library_id: '/works/OL17860744W',
 		shown_at: '2026-12-20T18:04:00Z',
 		outcome: 'skipped',
+		outcome_at: '2026-12-20T18:06:00Z',
 		later_status: null,
 		...over
 	});
@@ -87,6 +88,7 @@ describe('get_pick_history', () => {
 		expect(out.picks.map((p) => p.title)).toEqual(['Jonathan Strange & Mr Norrell', 'Older']);
 		expect(out.picks[0]).toEqual(examples.get_pick_history.picks[0]);
 		expect(out.picks[1].outcome).toBeNull();
+		expect(out.picks[0].outcomeAt).toBe('2026-12-20T18:06:00Z');
 		expect(out.settings).toEqual({ swapDays: 7, cooldownDays: 30 });
 
 		const recent = await getPickHistory({ db, app, today: '2026-12-22' }, { days: 30 }, now);
