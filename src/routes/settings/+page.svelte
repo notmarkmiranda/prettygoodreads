@@ -146,6 +146,7 @@
 		<div class="row">
 			<Button href={FEEDBACK_HREF} variant="secondary" label="Send feedback" />
 			<Button href="/welcome" variant="ghost" label="Welcome tour" />
+			<Button href="/whats-new" variant="ghost" label="What's new" />
 		</div>
 	</section>
 

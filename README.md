@@ -208,6 +208,10 @@ The Goodreads import saves ISBNs. Re-importing the same export offers to fill mi
 
 Sign-in uses a 6-digit email code (Supabase email OTP), the same as Family Journal. Magic links aren't used because on iPhone they open in Safari, which doesn't share a session with the home-screen app.
 
+## What's new
+
+`/whats-new` is the reader-facing changelog (linked from Settings, and public so the marketing page can link to it). Entries live in `src/lib/whatsNew.ts`, newest first: add one with every change readers will notice, in plain words, and leave out admin-only work. A test keeps it in date order.
+
 ## App updates
 
 The service worker caches the app; a new deploy downloads in the background and takes over at once (`skipWaiting`). `src/lib/appUpdate.ts` then reloads the page into it, so nobody needs a double reload: it checks for updates when the app comes back on screen and hourly, and reloads when a new version has taken over, but only when it's safe (no text field focused, no form or dialog open), retrying every 2 s until then.
