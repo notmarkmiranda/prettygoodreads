@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { CONTACT_EMAIL } from '#lib/config.ts';
 	import SignIn from '#lib/components/SignIn.svelte';
 
 	// Marketing page: the home page for signed-out visitors, and /about for everyone.
@@ -13,8 +12,6 @@
 	$effect.pre(() => {
 		if (skipToSignIn) signingIn = true;
 	});
-
-	const inviteHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Good Pages invite')}`;
 
 	function showSignIn() {
 		signingIn = true;
@@ -106,11 +103,11 @@
 					{#if signedIn}
 						<a class="btn primary" href="/">Open Good Pages</a>
 					{:else}
-						<a class="btn primary" href={inviteHref}>Request an invite</a>
+						<button type="button" class="btn primary" onclick={showSignIn}>Get started</button>
 						<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
 					{/if}
 				</div>
-				<p class="fine">Invite-only for now. Free, no ads.</p>
+				<p class="fine">Free, no ads. Sign up with just your email.</p>
 			</div>
 
 			<div class="mock" aria-hidden="true">
@@ -173,12 +170,12 @@
 
 		<section class="closing">
 			<h2>Ready for your next good page?</h2>
-			<p>Good Pages is invite-only while it grows. Ask for a spot and we’ll set you up.</p>
+			<p>Sign up with your email: no password, just a code.</p>
 			<div class="ctas centered">
 				{#if signedIn}
 					<a class="btn primary" href="/">Open Good Pages</a>
 				{:else}
-					<a class="btn primary" href={inviteHref}>Request an invite</a>
+					<button type="button" class="btn primary" onclick={showSignIn}>Get started</button>
 					<button type="button" class="btn secondary" onclick={showSignIn}>Sign in</button>
 				{/if}
 			</div>

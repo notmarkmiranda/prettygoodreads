@@ -22,11 +22,14 @@ export function startAuth() {
 	});
 }
 
-/** Step 1: email a 6-digit code. shouldCreateUser is off: only existing users can sign in. */
+/**
+ * Step 1: email a 6-digit code. A new email gets an account: sign-in is sign-up.
+ * (Their reading.settings row is created on first load; see loadSettings.)
+ */
 export async function sendCode(email: string) {
 	const { error } = await supabase.auth.signInWithOtp({
 		email: email.trim(),
-		options: { shouldCreateUser: false }
+		options: { shouldCreateUser: true }
 	});
 	if (error) throw error;
 }

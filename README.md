@@ -96,7 +96,7 @@ Tables: `reading.challenges`, `reading.challenge_prompts` (owner-only RLS; promp
 - **Snapshot:** a recommendation stores the book's title, author, cover, pages, ISBN, tags, an optional note and your name. Editing your copy later doesn't change it.
 - **Anyone signed in with the link** can open it (`reading.get_recommendation(code)`, security definer; it exposes no user id, and nobody can list recommendations). They see the book, your note and your tags as a starting point they can edit for their own copy, then **Add to Up next** (top/bottom) or **Start reading**. Their copy gets "Recommended by" your name.
 - **Who added it:** `reading.add_recommendation(code, book)` records one add per person, with their display name (or email before the @). Your book page shows "Recommended · added by Tyler, …". Opening the link without adding leaves no trace.
-- **No account yet:** sign-ups are closed, so the sign-in screen says Good Pages is invite-only and links to the owner's email (`src/lib/config.ts`).
+- **No account yet:** sign-in is sign-up. A new email gets an account and a code, and the first load creates the person's `reading.settings` row. This needs "Allow new users to sign up" on in the Supabase project (Authentication → Sign In / Providers) and the 6-digit code (`{{ .Token }}`) in both the **Magic Link** and **Confirm signup** email templates. If sign-ups are switched off, the sign-in screen says they're paused and links to the owner's email (`src/lib/config.ts`).
 
 Migration `20261209000000`. Tables: `recommendations` (owner-only RLS), `recommendation_adds` (visible to the adder and the sharer; written only by the function).
 
