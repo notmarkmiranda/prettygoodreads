@@ -82,7 +82,8 @@ export async function searchCandidates(
 		loadBooks(ctx.db)
 	]);
 	const idx = libraryIndex(books);
-	return { results: results.slice(0, limit).map((r) => toCandidate(r, idx)) };
+	const top = await fillPages(results.slice(0, limit), ctx.signal);
+	return { results: top.map((r) => toCandidate(r, idx)) };
 }
 
 // --- get_book ----------------------------------------------------------------
@@ -126,6 +127,64 @@ export async function workDescription(id: string, signal?: AbortSignal): Promise
 	return parseWork(record)?.description || null;
 }
 
+// --- Page counts from other editions -------------------------------------------
+
+/** At most this many search results get an extra editions lookup. */
+export const MAX_PAGE_LOOKUPS = 5;
+/** Editions read per lookup (one request). */
+const EDITIONS_LIMIT = 50;
+
+/**
+ * The median page count of the editions that have one (rounded), or null.
+ * Implausible counts (not a whole number from 1 to 10,000) are ignored.
+ */
+export function editionPages(entries: unknown): number | null {
+	if (!Array.isArray(entries)) return null;
+	const counts = entries
+		.map((e) => (e as { number_of_pages?: unknown } | null)?.number_of_pages)
+		.filter((n): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 10_000)
+		.sort((a, b) => a - b);
+	if (!counts.length) return null;
+	const mid = Math.floor(counts.length / 2);
+	return counts.length % 2 ? counts[mid] : Math.round((counts[mid - 1] + counts[mid]) / 2);
+}
+
+/** A work's page count from its editions (/works/<id>/editions.json), or null on any failure. */
+export async function pagesFromEditions(id: string, signal?: AbortSignal): Promise<number | null> {
+	try {
+		const res = await fetch(
+			`${OL}/works/${id}/editions.json?limit=${EDITIONS_LIMIT}&fields=number_of_pages`,
+			{ headers: OL_HEADERS, signal: signal ?? AbortSignal.timeout(8000) }
+		);
+		if (!res.ok) return null;
+		return editionPages(((await res.json()) as { entries?: unknown } | null)?.entries);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Fills `pages` from other editions for results Open Library gave none, in
+ * parallel, for at most the first `max` such results. The rest are unchanged.
+ */
+export async function fillPages(
+	results: BookResult[],
+	signal?: AbortSignal,
+	max = MAX_PAGE_LOOKUPS
+): Promise<BookResult[]> {
+	let budget = max;
+	return Promise.all(
+		results.map(async (r) => {
+			if (r.pages) return r;
+			const id = workId(r.externalId);
+			if (!id || budget <= 0) return r;
+			budget--;
+			const pages = await pagesFromEditions(id, signal);
+			return pages ? { ...r, pages } : r;
+		})
+	);
+}
+
 export async function getBook(ctx: ToolContext, input: Input): Promise<GetBookOutput> {
 	const rawId = optString(input, 'openLibraryId', 100);
 	const rawIsbn = optString(input, 'isbn', 40);
@@ -146,9 +205,10 @@ export async function getBook(ctx: ToolContext, input: Input): Promise<GetBookOu
 	if (!hit) throw new McpFailure('not_found', 'Open Library has no such book.');
 
 	const id = workId(hit.externalId);
-	const [description, books] = await Promise.all([
+	const [description, books, [filled]] = await Promise.all([
 		id ? workDescription(id, ctx.signal).catch(() => null) : Promise.resolve(null),
-		loadBooks(ctx.db)
+		loadBooks(ctx.db),
+		fillPages([hit], ctx.signal, 1)
 	]);
-	return { book: { ...toCandidate(hit, libraryIndex(books)), description } };
+	return { book: { ...toCandidate(filled, libraryIndex(books)), description } };
 }
