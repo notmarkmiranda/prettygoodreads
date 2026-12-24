@@ -77,9 +77,9 @@
 	const fmtNum = (n: number) => n.toLocaleString();
 	// Year in Pages: this year, plus past years with a finished book.
 	const thisYear = Number(localToday().slice(0, 4));
-	// No link to an empty recap: this year shows only once something is finished or logged.
+	// No link to a recap with nothing in it: this year shows once a book is finished, like past years.
 	const hasThisYear = $derived(
-		years.some((y) => Number(y.period) === thisYear && (y.booksFinished > 0 || y.daysLogged > 0))
+		years.some((y) => Number(y.period) === thisYear && y.booksFinished > 0)
 	);
 	const pastYears = $derived(
 		years

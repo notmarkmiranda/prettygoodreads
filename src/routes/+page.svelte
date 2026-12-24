@@ -89,13 +89,14 @@
 	const recapYear = $derived(
 		bannerYear(localToday(), appSettings.recap_cutoff_month, appSettings.recap_cutoff_day)
 	);
-	// Only offer a recap that has something in it.
+	// Only offer a recap once a book was finished in the year.
 	const recapHasReading = $derived(
 		!!recapYear &&
 			!!books?.some(
 				(b) =>
 					b.status !== 'up_next' &&
-					(b.finished_on?.startsWith(`${recapYear}-`) || b.started_on?.startsWith(`${recapYear}-`))
+					b.status === 'finished' &&
+					b.finished_on?.startsWith(`${recapYear}-`)
 			)
 	);
 	const recapKey = (y: number) => `year-banner-hidden-${y}`;
