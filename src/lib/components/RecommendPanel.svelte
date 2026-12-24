@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shareOrigin } from '#lib/config.ts';
 	import { untrack } from 'svelte';
 	import Button from '@lostgradient/cinder/button';
 	import Input from '@lostgradient/cinder/input';
@@ -62,7 +63,7 @@
 		}
 	}
 
-	const linkFor = (code: string) => `${location.origin}/r/${code}`;
+	const linkFor = (code: string) => `${shareOrigin()}/r/${code}`;
 	const shareText = (fromName: string) =>
 		`${fromName} recommends ${book.title}${book.author ? ` by ${book.author}` : ''}`;
 
