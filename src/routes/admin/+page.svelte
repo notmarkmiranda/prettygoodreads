@@ -10,6 +10,11 @@
 	import { supabase } from '#lib/supabase.ts';
 	import { auth } from '#lib/auth.svelte.ts';
 	import { startActAs } from '#lib/actAs.svelte.ts';
+	import Toggle from '@lostgradient/cinder/toggle';
+	import NumberInput from '@lostgradient/cinder/number-input';
+	import { appSettings, applyAppSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
+	import { appSettingsProblem, type AppSettings } from '#lib/appSettings.ts';
+	import { saveAppSettings } from '#lib/data.ts';
 
 	// Owner-only usage overview. Access is enforced by reading.admin_stats(), which
 	// refuses anyone not in reading.admins; this page only displays what it returns.
@@ -131,6 +136,47 @@
 		}
 	}
 
+	// App-wide AI settings (reading.app_settings). The row rules let only admins save.
+	let ai = $state<AppSettings | null>(null);
+	let aiBusy = $state(false);
+	let aiResult = $state<{ ok: boolean; text: string } | null>(null);
+	loadAppSettings().then((s) => (ai = { ...s }));
+	const saved = (): AppSettings => ({
+		ai_enabled: appSettings.ai_enabled,
+		pick_swap_days: appSettings.pick_swap_days,
+		pick_cooldown_days: appSettings.pick_cooldown_days,
+		recap_cutoff_month: appSettings.recap_cutoff_month,
+		recap_cutoff_day: appSettings.recap_cutoff_day
+	});
+	async function saveAi(next: AppSettings, done: string, fromForm = false) {
+		aiBusy = true;
+		aiResult = null;
+		try {
+			const s = await saveAppSettings(next, auth.session?.user.id ?? null);
+			applyAppSettings(s);
+			if (fromForm) ai = { ...s };
+			aiResult = { ok: true, text: done };
+		} catch (e) {
+			aiResult = { ok: false, text: (e as Error).message };
+		} finally {
+			aiBusy = false;
+		}
+	}
+	// The switch saves at once; the numbers save with the button.
+	const toggleAi = (on: boolean) =>
+		saveAi(
+			{ ...saved(), ai_enabled: on },
+			on ? 'AI features turned on.' : 'AI features turned off.'
+		);
+	function saveTimings(e: SubmitEvent) {
+		e.preventDefault();
+		if (!ai) return;
+		const next = { ...ai, ai_enabled: appSettings.ai_enabled };
+		const problem = appSettingsProblem(next);
+		if (problem) aiResult = { ok: false, text: problem };
+		else saveAi(next, 'Saved.', true);
+	}
+
 	const lastLogged = (u: UserStats) => {
 		if (!u.last_log_on) return 'Never logged';
 		const d = daysBetween(u.last_log_on, today);
@@ -158,6 +204,76 @@
 		/>
 		<StatisticGroup.Statistic label="Pages, last 30 days" value={totals.pages30} />
 	</StatisticGroup>
+
+	<section>
+		<h2>AI features</h2>
+		{#if !ai}
+			<Spinner label="Loading settings" />
+		{:else if !appSettings.available}
+			<Alert variant="warning">
+				App settings aren't in the database yet (migration 20261222000000_app_settings). AI features
+				stay off until it's applied.
+			</Alert>
+		{:else}
+			<Toggle
+				id="ai-enabled"
+				label="AI features"
+				description="Picks for what to read next, Ask on Add book, and AI copy in Year in Pages, for everyone. Off: no picks or Ask anywhere, template copy only, and nothing is sent to the agent."
+				descriptionPlacement="below"
+				checked={appSettings.ai_enabled}
+				disabled={aiBusy}
+				onValueChange={toggleAi}
+			/>
+			<form class="ai-form" onsubmit={saveTimings}>
+				<NumberInput
+					id="swap-days"
+					label="Swap unanswered picks after"
+					adornment="days"
+					description="A set nobody reacts to is replaced. 1 to 90."
+					commitWhileTyping
+					min={1}
+					max={90}
+					value={ai.pick_swap_days}
+					onValueChange={(v) => ai && (ai.pick_swap_days = v ?? 0)}
+				/>
+				<NumberInput
+					id="cooldown-days"
+					label="Cool-down"
+					adornment="days"
+					description="A hidden or swapped book can be picked again after this. 0 to 365."
+					commitWhileTyping
+					min={0}
+					max={365}
+					value={ai.pick_cooldown_days}
+					onValueChange={(v) => ai && (ai.pick_cooldown_days = v ?? -1)}
+				/>
+				<div class="cutoff">
+					<NumberInput
+						id="cutoff-month"
+						label="Year in Pages cutoff month"
+						commitWhileTyping
+						min={1}
+						max={12}
+						value={ai.recap_cutoff_month}
+						onValueChange={(v) => ai && (ai.recap_cutoff_month = v ?? 0)}
+					/>
+					<NumberInput
+						id="cutoff-day"
+						label="Day"
+						commitWhileTyping
+						min={1}
+						max={31}
+						value={ai.recap_cutoff_day}
+						onValueChange={(v) => ai && (ai.recap_cutoff_day = v ?? 0)}
+					/>
+				</div>
+				<Button type="submit" variant="secondary" loading={aiBusy} label="Save" />
+			</form>
+		{/if}
+		{#if aiResult}
+			<Alert variant={aiResult.ok ? 'success' : 'danger'}>{aiResult.text}</Alert>
+		{/if}
+	</section>
 
 	<section>
 		<h2>Add someone</h2>
@@ -274,6 +390,20 @@
 	}
 	.add > :global(:first-child) {
 		justify-self: stretch;
+	}
+	.ai-form {
+		display: grid;
+		gap: 0.75rem;
+		justify-items: start;
+		max-width: 26rem;
+	}
+	.ai-form > :global(*:not(button)) {
+		justify-self: stretch;
+	}
+	.cutoff {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.75rem;
 	}
 	.users {
 		display: grid;

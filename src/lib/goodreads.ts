@@ -386,6 +386,9 @@ export function toBookRow(
 		start_percent: 0,
 		started_on: started,
 		finished_on: status === 'finished' ? (b.dateRead ?? b.dateAdded) : null,
+		// No Date Read: the finish date is the date added, a guess. Year in Pages,
+		// pace and the agent's backtest leave these out.
+		finished_on_estimated: status === 'finished' && !b.dateRead,
 		goal_type: null,
 		goal_date: null,
 		goal_pace: null,

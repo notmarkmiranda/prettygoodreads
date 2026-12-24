@@ -19,5 +19,12 @@ export const variables = defineEnvVars({
 		description:
 			'Google Books API key, restricted to the app site. Optional: without it search uses Open Library only.',
 		schema: (value: string | undefined) => value ?? ''
+	},
+	PUBLIC_AGENT_URL: {
+		public: true,
+		static: true,
+		description:
+			'The picks and recap agent endpoint (POST). Optional: without it the app uses a stub that returns the contract examples.',
+		schema: (value: string | undefined) => value ?? ''
 	}
 });

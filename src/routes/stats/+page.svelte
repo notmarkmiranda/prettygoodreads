@@ -75,6 +75,13 @@
 	const chartData = $derived(chartSeries(range, days, months, years, localToday()));
 	const rows = $derived(view === 'month' ? months : years);
 	const fmtNum = (n: number) => n.toLocaleString();
+	// Year in Pages: this year, plus past years with a finished book.
+	const thisYear = Number(localToday().slice(0, 4));
+	const pastYears = $derived(
+		years
+			.filter((y) => y.booksFinished > 0 && Number(y.period) < thisYear)
+			.map((y) => Number(y.period))
+	);
 </script>
 
 <header class="stats-bar">
@@ -97,6 +104,16 @@
 			caption={best ? formatDate(best.date) : undefined}
 		/>
 	</StatisticGroup>
+
+	<section class="year-in-pages">
+		<a class="year-link" href={`/year/${thisYear}`}>Your {thisYear} in Pages →</a>
+		{#if pastYears.length}
+			<p class="past-years">
+				Past years:
+				{#each pastYears as y, i (y)}{i ? ' · ' : ''}<a href={`/year/${y}`}>{y}</a>{/each}
+			</p>
+		{/if}
+	</section>
 
 	{#if months.length}
 		<section class="chart-section">
@@ -224,6 +241,20 @@
 	}
 	a {
 		color: inherit;
+	}
+	.year-in-pages {
+		gap: 0.25rem;
+	}
+	.year-link {
+		color: var(--cinder-accent-text);
+		font-weight: 700;
+		font-size: 1.05rem;
+		text-decoration: none;
+	}
+	.past-years {
+		margin: 0;
+		color: var(--cinder-text-muted);
+		font-size: 0.9rem;
 	}
 	.export p {
 		margin: 0;

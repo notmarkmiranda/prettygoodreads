@@ -147,12 +147,16 @@ describe('toBookRow', () => {
 			total_pages: 476,
 			external_id: 'goodreads:54493401',
 			isbn: '9780593135204',
-			goal_type: null
+			goal_type: null,
+			finished_on_estimated: false
 		});
 	});
 
 	it('finished without a Date Read falls back to Date Added', () => {
-		expect(toBookRow(dcc, today)).toMatchObject({ finished_on: '2026-07-01' });
+		expect(toBookRow(dcc, today)).toMatchObject({
+			finished_on: '2026-07-01',
+			finished_on_estimated: true
+		});
 	});
 
 	it('currently reading starts on Date Added; to-read goes to Up next', () => {
@@ -160,7 +164,12 @@ describe('toBookRow', () => {
 			status: 'reading',
 			started_on: '2026-11-25'
 		});
-		expect(toBookRow(wager, today)).toMatchObject({ status: 'up_next', finished_on: null });
+		expect(toBookRow(wager, today)).toMatchObject({
+			status: 'up_next',
+			finished_on: null,
+			finished_on_estimated: false
+		});
+		expect(toBookRow(flawless, today).finished_on_estimated).toBe(false);
 	});
 });
 

@@ -1,4 +1,4 @@
-/** Who runs this Good Pages, for the invite-only sign-in message. */
+/** Who runs this Good Pages, for the sign-ups-paused note and feedback emails. */
 export const OWNER_NAME = 'Mark';
 export const CONTACT_EMAIL = 'markmiranda@sent.com';
 

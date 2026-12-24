@@ -134,6 +134,9 @@
 		signedIn={!!auth.session}
 		skipToSignIn={!auth.session && installed && page.url.pathname === '/'}
 	/>
+{:else if !auth.session && page.url.pathname === '/whats-new'}
+	<!-- Public, so the marketing page can link to it. -->
+	<main class="app">{@render children()}</main>
 {:else if !auth.session}
 	<main class="app"><SignIn /></main>
 {:else}
