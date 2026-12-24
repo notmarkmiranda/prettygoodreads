@@ -77,6 +77,10 @@
 	const fmtNum = (n: number) => n.toLocaleString();
 	// Year in Pages: this year, plus past years with a finished book.
 	const thisYear = Number(localToday().slice(0, 4));
+	// No link to an empty recap: this year shows only once something is finished or logged.
+	const hasThisYear = $derived(
+		years.some((y) => Number(y.period) === thisYear && (y.booksFinished > 0 || y.daysLogged > 0))
+	);
 	const pastYears = $derived(
 		years
 			.filter((y) => y.booksFinished > 0 && Number(y.period) < thisYear)
@@ -105,15 +109,19 @@
 		/>
 	</StatisticGroup>
 
-	<section class="year-in-pages">
-		<a class="year-link" href={`/year/${thisYear}`}>Your {thisYear} in Pages →</a>
-		{#if pastYears.length}
-			<p class="past-years">
-				Past years:
-				{#each pastYears as y, i (y)}{i ? ' · ' : ''}<a href={`/year/${y}`}>{y}</a>{/each}
-			</p>
-		{/if}
-	</section>
+	{#if hasThisYear || pastYears.length}
+		<section class="year-in-pages">
+			{#if hasThisYear}
+				<a class="year-link" href={`/year/${thisYear}`}>Your {thisYear} in Pages →</a>
+			{/if}
+			{#if pastYears.length}
+				<p class="past-years">
+					Past years:
+					{#each pastYears as y, i (y)}{i ? ' · ' : ''}<a href={`/year/${y}`}>{y}</a>{/each}
+				</p>
+			{/if}
+		</section>
+	{/if}
 
 	{#if months.length}
 		<section class="chart-section">
