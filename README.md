@@ -177,7 +177,7 @@ Add book and Find cover search **Open Library** and, when `PUBLIC_GOOGLE_BOOKS_K
 
 ## View as (admin, read-only)
 
-The admin can open a read-only view of someone's library to help test and fix things, **only if that person turns it on**: Settings → Privacy → "Let the app's admin view my library" (`settings.allow_admin_view`, off by default).
+The admin can open a read-only view of someone's library to help test and fix things, and, since the admin is the sole owner of the app, the person no longer has to opt in: the Settings → Privacy toggle was removed (the admin dashboard's **Spoof** button is how it's used now). The `settings.allow_admin_view` column and the opt-in check in the `admin_view_*` functions still exist in the database; they're unused by the app and can be dropped in a later migration.
 
 - **Database:** `reading.admin_view_books/logs/progress(p_user)` are `security definer` and refuse unless the caller is in `reading.admins` and the person has opted in. There are no write functions, and normal owner-only RLS is unchanged. `admin_view_start(p_user)` records `settings.admin_viewed_at`, which the person sees in their Settings.
 - **App:** the admin dashboard shows **View as (read-only)** for opted-in people. While viewing, reads go through those functions (`src/lib/viewAs.svelte.ts`, `readFrom`), every write in `data.ts`, settings and matching throws `ReadOnlyError`, edit controls (`.write-only`) are hidden, screens that only make changes (Add, Import, Match, Settings, Log, Start) are blocked, and a banner shows who you're viewing with **Exit**. View mode lasts for the browser tab's session.
