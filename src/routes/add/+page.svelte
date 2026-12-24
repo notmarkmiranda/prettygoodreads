@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { shareOrigin } from '#lib/config.ts';
 	import SearchField from '@lostgradient/cinder/search-field';
 	import Button from '@lostgradient/cinder/button';
 	import SearchPlaceholder from '#lib/components/SearchPlaceholder.svelte';
@@ -154,7 +155,7 @@
 	let shareLink = $state('');
 	function shareResult(r: BookResult) {
 		const ref = shareRefFor(r);
-		const url = ref ? bookShareUrl(ref, location.origin) : null;
+		const url = ref ? bookShareUrl(ref, shareOrigin()) : null;
 		if (!url) return;
 		shareLink = '';
 		// Phones and tablets: the share sheet, with the link only (the preview card

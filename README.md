@@ -229,6 +229,8 @@ The service worker caches the app; a new deploy downloads in the background and 
 
 Hosted on Vercel at https://goodpages.app (the Vercel project is still named `prettygoodreads`, so https://prettygoodreads.vercel.app works too). Every push to the production branch deploys. `vercel.json` builds the static app into `build/` and rewrites every route to `index.html`. The project needs `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set in Vercel; both are public values.
 
+Share links (recommendations at `/r/…`, public book pages at `/b/…`) always use https://goodpages.app, whichever address the app is open on (`shareOrigin` in `src/lib/config.ts`; local dev keeps its own address).
+
 ## Scripts
 
 | Command                    | What it does                                                                                                       |
