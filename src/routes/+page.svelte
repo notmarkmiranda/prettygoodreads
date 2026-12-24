@@ -89,6 +89,15 @@
 	const recapYear = $derived(
 		bannerYear(localToday(), appSettings.recap_cutoff_month, appSettings.recap_cutoff_day)
 	);
+	// Only offer a recap that has something in it.
+	const recapHasReading = $derived(
+		!!recapYear &&
+			!!books?.some(
+				(b) =>
+					b.status !== 'up_next' &&
+					(b.finished_on?.startsWith(`${recapYear}-`) || b.started_on?.startsWith(`${recapYear}-`))
+			)
+	);
 	const recapKey = (y: number) => `year-banner-hidden-${y}`;
 	let recapDismissed = $state(false);
 	$effect(() => {
@@ -143,7 +152,7 @@
 		</div>
 	{/if}
 
-	{#if recapYear && !recapDismissed}
+	{#if recapYear && recapHasReading && !recapDismissed}
 		<YearReadyBanner year={recapYear} ondismiss={dismissRecap} />
 	{/if}
 
