@@ -20,6 +20,7 @@ import type {
 	SearchCandidatesOutput
 } from './mcp.ts';
 import type {
+	PicksProgressEvent,
 	DiscussRequest,
 	DiscussResponse,
 	PicksRequest,
@@ -353,6 +354,20 @@ export const agent = {
 		},
 		order: null
 	} satisfies RecapResponse,
+	picksProgressCheck: {
+		type: 'picks_progress',
+		step: 'check',
+		text: 'Checked 3 picks: 1 passed, 2 sent back',
+		rejected: [
+			{ title: 'Mistborn', reason: 'Ask said not by Brandon Sanderson' },
+			{
+				title: 'The Name of the Wind',
+				reason: 'Ask said "short" (at most 300); this book has 662 pages'
+			}
+		],
+		passed: 1,
+		at: '2026-12-28T21:00:30Z'
+	} satisfies PicksProgressEvent,
 	discussOpenRequest: {
 		kind: 'discuss',
 		bookId: '0b9d3a2e-1111-4c1a-9a00-000000000010',
@@ -386,6 +401,7 @@ export const allExamples: Record<string, unknown> = {
 	'agent-picks-response': agent.picksResponse,
 	'agent-recap-request': agent.recapRequest,
 	'agent-recap-response': agent.recapResponse,
+	'agent-picks-progress': agent.picksProgressCheck,
 	'agent-discuss-open-request': agent.discussOpenRequest,
 	'agent-discuss-request': agent.discussRequest,
 	'agent-discuss-response': agent.discussResponse
