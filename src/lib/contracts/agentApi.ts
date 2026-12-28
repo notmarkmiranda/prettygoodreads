@@ -122,13 +122,22 @@ export interface DiscussMessage {
 	questions?: string[];
 	/** LangSmith run id of the agent message. */
 	traceId?: string;
+	/** Agent messages (added Dec 28): the spoiler limit the reply kept to (DiscussResponse.spoilerLimitPercent). */
+	spoilerLimitPercent?: number;
+	/** Agent messages (added Dec 28): the reply was grounded (DiscussResponse.grounded). */
+	grounded?: boolean;
 }
 
 export interface DiscussRequest {
 	kind: 'discuss';
 	/** reading.books id of the reader's copy. */
 	bookId: string;
-	/** What the reader wrote; null opens the discussion (book club questions first). */
+	/**
+	 * What the reader wrote. null opens the discussion (book club questions first)
+	 * or, when a saved discussion exists, asks for a check-in: the app sends null
+	 * on reopening when the reader's progress has moved past the last agent
+	 * message's spoilerLimitPercent (added Dec 28).
+	 */
 	message: string | null;
 }
 
