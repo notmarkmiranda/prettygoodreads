@@ -9,6 +9,9 @@
 	import PicksBox from '#lib/components/PicksBox.svelte';
 	import YearReadyBanner from '#lib/components/YearReadyBanner.svelte';
 	import { bannerYear } from '#lib/yearInPages.ts';
+	import { recapBannerReady } from '#lib/recap.ts';
+	import { ensureRecap, recapState } from '#lib/recapFlow.svelte.ts';
+	import { agentClient } from '#lib/agent.ts';
 	import { appSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
 	import { showPicks } from '#lib/picksFlow.svelte.ts';
 	import { listBooks, listProgress, byBook, type Book, type ProgressRow } from '#lib/data.ts';
@@ -84,10 +87,24 @@
 	);
 
 	// "Your 2026 in Pages is ready": from the recap cutoff through January.
-	// Not an AI feature, so it shows with the AI switch off too.
+	// With AI off it shows at once (template copy). With AI on, the current
+	// year's recap is built in the background on the first open after the
+	// cutoff, and the banner waits until it's ready.
 	loadAppSettings();
+	ensureRecap().catch((e) => console.warn('Year in Pages recap', e));
 	const recapYear = $derived(
 		bannerYear(localToday(), appSettings.recap_cutoff_month, appSettings.recap_cutoff_day)
+	);
+	// Waits for the settings, so it doesn't flash before AI turns out to be on.
+	const recapReady = $derived(
+		!!recapYear &&
+			appSettings.loaded &&
+			recapBannerReady(
+				recapYear,
+				localToday(),
+				appSettings.ai_enabled && agentClient.available,
+				recapState.year === recapYear ? recapState.status : null
+			)
 	);
 	// Only offer a recap once a book was finished in the year.
 	const recapHasReading = $derived(
@@ -153,7 +170,7 @@
 		</div>
 	{/if}
 
-	{#if recapYear && recapHasReading && !recapDismissed}
+	{#if recapYear && recapHasReading && recapReady && !recapDismissed}
 		<YearReadyBanner year={recapYear} ondismiss={dismissRecap} />
 	{/if}
 

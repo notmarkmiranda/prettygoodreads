@@ -3,6 +3,7 @@
 	// per card. The element is also what gets saved as a picture, so it carries
 	// its own background and a small Good Pages footer.
 	import type { CardCopy } from '#lib/yearCards.ts';
+	import type { Reaction } from '#lib/recap.ts';
 	import YearCover from './YearCover.svelte';
 
 	let {
@@ -10,6 +11,8 @@
 		year,
 		accent = 1,
 		drawable = null,
+		reaction = null,
+		onreact,
 		node = $bindable()
 	}: {
 		card: CardCopy;
@@ -18,6 +21,10 @@
 		accent?: number;
 		/** While saving a picture: covers that can be drawn. */
 		drawable?: Map<string, Blob> | null;
+		/** Your 😀 / ☹️ on this card (saved recaps only). */
+		reaction?: Reaction | null;
+		/** Shows the reaction buttons; tapping the same one again clears it. */
+		onreact?: (r: Reaction) => void;
 		node?: HTMLElement;
 	} = $props();
 
@@ -53,7 +60,41 @@
 			{#if more > 0}<p class="detail">and {more} more</p>{/if}
 		{/if}
 	</div>
-	<footer>Good Pages · {year}</footer>
+	<footer>
+		<span>Good Pages · {year}</span>
+		{#if onreact}
+			<!-- Not part of the saved picture; taps here don't change cards. -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+			<span
+				class="react"
+				data-no-export
+				role="group"
+				aria-label="How was this card?"
+				onclick={(e) => e.stopPropagation()}
+				onpointerdown={(e) => e.stopPropagation()}
+				onpointerup={(e) => e.stopPropagation()}
+			>
+				<button
+					type="button"
+					aria-label="Liked this card"
+					aria-pressed={reaction === 'up'}
+					class:on={reaction === 'up'}
+					onclick={() => onreact('up')}
+				>
+					😀
+				</button>
+				<button
+					type="button"
+					aria-label="Didn't like this card"
+					aria-pressed={reaction === 'down'}
+					class:on={reaction === 'down'}
+					onclick={() => onreact('down')}
+				>
+					☹️
+				</button>
+			</span>
+		{/if}
+	</footer>
 </article>
 
 <style>
@@ -131,8 +172,33 @@
 		grid-template-columns: repeat(6, 1fr);
 	}
 	footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		min-height: 2rem;
 		font-size: 0.8rem;
 		font-weight: 700;
 		color: var(--cinder-text-muted);
+	}
+	.react {
+		display: flex;
+		gap: 0.25rem;
+	}
+	.react button {
+		border: 1px solid transparent;
+		border-radius: 999px;
+		background: none;
+		font-size: 1.1rem;
+		line-height: 1;
+		padding: 0.3rem 0.45rem;
+		cursor: pointer;
+		opacity: 0.55;
+		filter: grayscale(0.6);
+	}
+	.react button.on {
+		opacity: 1;
+		filter: none;
+		border-color: var(--accent);
 	}
 </style>
