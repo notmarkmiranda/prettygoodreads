@@ -24,7 +24,7 @@ async function rpc(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe('MCP handler', () => {
-	it('lists the eight read-only tools', async () => {
+	it('lists the read-only tools', async () => {
 		const { body } = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
 		const tools = body.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
 		expect(tools.map((t) => t.name).sort()).toEqual([...MCP_TOOL_NAMES].sort());

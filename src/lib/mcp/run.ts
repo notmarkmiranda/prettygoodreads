@@ -13,6 +13,7 @@ import { getFinishTimeline } from './timeline.ts';
 import { getBook, searchCandidates } from './candidates.ts';
 import { getYearFacts } from './yearFacts.ts';
 import { getPickHistory } from './picks.ts';
+import { getDiscussions, getLibraryBook } from './discuss.ts';
 
 export const TOOLS: Record<McpToolName, (ctx: ToolContext, input: Input) => Promise<unknown>> = {
 	get_reading_history: getReadingHistory,
@@ -22,7 +23,9 @@ export const TOOLS: Record<McpToolName, (ctx: ToolContext, input: Input) => Prom
 	search_candidates: searchCandidates,
 	get_book: getBook,
 	get_year_facts: getYearFacts,
-	get_pick_history: (ctx, input) => getPickHistory(ctx, input)
+	get_pick_history: (ctx, input) => getPickHistory(ctx, input),
+	get_library_book: getLibraryBook,
+	get_discussions: getDiscussions
 };
 
 export const unauthorized = (): McpError => ({
