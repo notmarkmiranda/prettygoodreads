@@ -8,6 +8,9 @@ import type { Challenge, Prompt } from './challenges.ts';
 import { rowsFromResponse, visiblePicks, type ChangeSignals, type SavedPick } from './picks.ts';
 import type { PickOutcome, PickTrigger, PicksResponse } from './contracts/agentApi.ts';
 import { appSettingsProblem, toAppSettings, type AppSettings } from './appSettings.ts';
+import type { RecapResponse } from './contracts/agentApi.ts';
+import type { CardId, YearFacts } from './contracts/yearFacts.ts';
+import { mergeFeedback, type Reaction, type RecapFeedback, type RecapRow } from './recap.ts';
 
 export type BookStatus = 'up_next' | 'reading' | 'finished' | 'abandoned';
 
@@ -853,4 +856,126 @@ export async function saveAppSettings(s: AppSettings, userId: string | null): Pr
 	) as Record<string, unknown>[];
 	if (!rows.length) throw new Error('Only admins can change app settings.');
 	return toAppSettings(rows[0]);
+}
+
+// ---------------------------------------------------------------------------
+// Saved Year in Pages recaps (reading.year_recaps) and per-card reactions and
+// shares (reading.recap_card_feedback). See recap.ts for the rules.
+
+/** A saved recap row: status, frozen facts and the AI's copy. */
+export interface SavedRecap extends RecapRow {
+	facts: unknown;
+	copy: unknown;
+}
+
+/**
+ * A year's saved recap, yours or (View as) the viewed reader's through
+ * admin_view_year_recap. Null when there's none or it can't be read.
+ */
+export async function getYearRecap(year: number): Promise<SavedRecap | null> {
+	try {
+		const t = viewing();
+		const cols = 'status, created_at, facts, copy';
+		const res = t
+			? await db()
+					.rpc('admin_view_year_recap', { p_user: t.userId, p_year: year })
+					.select(cols)
+					.maybeSingle()
+			: await db().from('year_recaps').select(cols).eq('year', year).maybeSingle();
+		if (res.error) return null;
+		return (res.data as SavedRecap | null) ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Claim this year's recap build with its facts, frozen from here on. 'insert'
+ * makes the row; 'retry' takes over a stale one (only if it's still the row
+ * that was read). False when another tab or device got there first.
+ */
+export async function startRecapBuild(
+	facts: YearFacts,
+	action: 'insert' | 'retry',
+	stale?: RecapRow | null
+): Promise<boolean> {
+	assertWritable();
+	const row = {
+		year: facts.year,
+		cutoff: facts.cutoff,
+		facts,
+		copy: null,
+		status: 'building',
+		trace_id: null,
+		agent_version: null,
+		built_at: null,
+		created_at: new Date().toISOString()
+	};
+	if (action === 'insert') {
+		const { error } = await db().from('year_recaps').insert(row);
+		if (error?.code === '23505') return false;
+		if (error) throw new Error(error.message);
+		return true;
+	}
+	if (!stale) return false;
+	const rows = check(
+		await db()
+			.from('year_recaps')
+			.update(row)
+			.eq('year', facts.year)
+			.eq('status', stale.status)
+			.eq('created_at', stale.created_at)
+			.select('year')
+	) as unknown[];
+	return rows.length > 0;
+}
+
+/**
+ * Save the AI's copy and mark the recap ready, which freezes it. Null copy
+ * (the agent failed or had nothing usable) freezes it with template copy.
+ */
+export async function finishRecap(year: number, copy: RecapResponse | null): Promise<void> {
+	assertWritable();
+	check(
+		await db()
+			.from('year_recaps')
+			.update({
+				copy,
+				status: 'ready',
+				trace_id: copy?.traceId || null,
+				agent_version: copy?.agentVersion || null,
+				built_at: new Date().toISOString()
+			})
+			.eq('year', year)
+			.eq('status', 'building')
+	);
+}
+
+/** Your reactions and share counts on a year's cards (none while viewing). */
+export async function listRecapFeedback(year: number): Promise<RecapFeedback> {
+	if (viewing()) return {};
+	const rows = check(
+		await db().from('recap_card_feedback').select('card, reaction, shares').eq('year', year)
+	) as { card: unknown; reaction: unknown; shares: unknown }[];
+	return mergeFeedback(rows);
+}
+
+/**
+ * Save a card's reaction (null clears it) or share count. Needs this year's
+ * saved recap row (the table's foreign key).
+ */
+export async function saveRecapFeedback(
+	year: number,
+	card: CardId,
+	change: { reaction: Reaction | null } | { shares: number }
+): Promise<void> {
+	assertWritable();
+	check(
+		await db()
+			.from('recap_card_feedback')
+			.upsert(
+				{ year, card, ...change, updated_at: new Date().toISOString() },
+				{ onConflict: 'user_id,year,card' }
+			)
+	);
 }
