@@ -21,6 +21,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
 			'Ask for something specific from the Add book search, like "something under 300 pages".',
 			'Tell us if the picks were good with a thumbs up or down.',
 			'Your 2026 in Pages: your reading year as a set of cards you can tap through and share. Past years are on the Stats page.',
+			'The cards in your 2026 in Pages are written by AI from your own reading facts, and every line is checked against them. React to any card with 😀 or ☹️.',
 			'Picks use your reading history to suggest books. Books finished on a guessed date (some Goodreads imports) are left out of your year.'
 		]
 	},

@@ -226,8 +226,8 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 		stubbed: !deps.url,
 		available,
 		picks: async (req, opts) => parsePicksResponse(await run(req, opts)),
-		// TODO(E8): the agent answers recaps once D5 ships; this assumes the same
-		// route (RecapRequest as the message, RecapResponse as structured_response).
+		// Same route as picks: RecapRequest as the message, RecapResponse as
+		// structured_response. recap.ts toStoredCopy cleans it before it's saved.
 		recap: async (req, opts) => {
 			const r = (await run(req, opts)) as RecapResponse;
 			if (r?.kind !== 'recap') throw new Error('The recap service sent an unexpected reply.');
