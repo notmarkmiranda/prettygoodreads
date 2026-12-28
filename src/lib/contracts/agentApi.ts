@@ -108,5 +108,52 @@ export interface RecapResponse {
 	order: CardId[] | null;
 }
 
-export type AgentRequest = PicksRequest | RecapRequest;
-export type AgentResponse = PicksResponse | RecapResponse;
+// Discuss (added Dec 28, approved by Mark): a book club conversation about one
+// book. The agent reads the book, the reader's progress and past discussions
+// with get_library_book and get_discussions; the app saves the messages.
+
+/** One message of a saved discussion (reading.discussions.messages). */
+export interface DiscussMessage {
+	role: 'reader' | 'agent';
+	text: string;
+	/** timestamptz */
+	at: string;
+	/** Book club questions the agent offered with this message, if any. */
+	questions?: string[];
+	/** LangSmith run id of the agent message. */
+	traceId?: string;
+}
+
+export interface DiscussRequest {
+	kind: 'discuss';
+	/** reading.books id of the reader's copy. */
+	bookId: string;
+	/** What the reader wrote; null opens the discussion (book club questions first). */
+	message: string | null;
+}
+
+/**
+ * How well the model says it knows the book. Anything but 'well' (or a book
+ * published around or after the model's training cutoff) means grounded mode:
+ * talk only from the description, subjects and the reader's own impressions.
+ */
+export type BookKnowledge = 'well' | 'some' | 'none';
+
+export interface DiscussResponse {
+	kind: 'discuss';
+	bookId: string;
+	traceId: string;
+	agentVersion: string;
+	/** The agent's reply, plain text. */
+	reply: string;
+	/** 3 to 5 book club questions when opening (or when asked); otherwise empty. */
+	questions: string[];
+	knowledge: BookKnowledge;
+	/** True when the agent stayed with what it can verify (see BookKnowledge). */
+	grounded: boolean;
+	/** The progress the reply was limited to: 0 before starting, 100 when finished. */
+	spoilerLimitPercent: number;
+}
+
+export type AgentRequest = PicksRequest | RecapRequest | DiscussRequest;
+export type AgentResponse = PicksResponse | RecapResponse | DiscussResponse;

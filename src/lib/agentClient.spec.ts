@@ -5,6 +5,7 @@ import {
 	AiDisabledError,
 	ASSISTANT_ID,
 	createAgentClient,
+	DISCUSS_UNAVAILABLE,
 	friendlyError,
 	runSawAiOff,
 	type AgentClientDeps,
@@ -255,5 +256,63 @@ describe('agent client helpers', () => {
 		const abort = new DOMException('Aborted', 'AbortError');
 		expect(friendlyError(abort)).toBe(abort);
 		expect(friendlyError(undefined).message).toMatch(/Try again/);
+	});
+});
+
+describe('agent client: discuss', () => {
+	it('stub: questions when opening, the example reply otherwise', async () => {
+		const c = createAgentClient(base());
+		const open = await c.discuss(agent.discussOpenRequest);
+		expect(open.questions.length).toBeGreaterThanOrEqual(3);
+		expect(open.bookId).toBe(agent.discussOpenRequest.bookId);
+		const reply = await c.discuss(agent.discussRequest);
+		expect(reply.reply).toBe(agent.discussResponse.reply);
+		expect(reply.questions).toEqual([]);
+	});
+
+	it('sends DiscussRequest as the message on a new thread each turn, parses the reply', async () => {
+		const { runner, makeRunner } = fakeRunner({ structured_response: agent.discussResponse });
+		const c = createAgentClient(base({ url: URL, makeRunner }));
+		expect(await c.discuss(agent.discussRequest)).toEqual(agent.discussResponse);
+		await c.discuss(agent.discussRequest);
+		expect(runner.threads.create).toHaveBeenCalledTimes(2);
+		const payload = runner.runs.wait.mock.calls[0] as unknown as [
+			string,
+			string,
+			{ input: { messages: { content: string }[] } }
+		];
+		expect(JSON.parse(payload[2].input.messages[0].content)).toEqual(agent.discussRequest);
+	});
+
+	it("an agent without discuss: 'not available yet', never a crash", async () => {
+		for (const result of [
+			{ messages: [] },
+			{ structured_response: agent.picksResponse },
+			{ structured_response: { ...agent.discussResponse, bookId: 'someone-else' } }
+		]) {
+			const { makeRunner } = fakeRunner(result);
+			await expect(
+				createAgentClient(base({ url: URL, makeRunner })).discuss(agent.discussRequest)
+			).rejects.toThrow(DISCUSS_UNAVAILABLE);
+		}
+		const failing = vi.fn(async () => {
+			throw Object.assign(new Error('boom'), { status: 500 });
+		});
+		const runner = {
+			threads: { create: async () => ({ thread_id: 't' }) },
+			runs: { wait: failing }
+		} as unknown as AgentRunner;
+		await expect(
+			createAgentClient(base({ url: URL, makeRunner: async () => runner })).discuss(
+				agent.discussRequest
+			)
+		).rejects.toThrow(/book club/);
+	});
+
+	it('AI off: no call', async () => {
+		const { makeRunner } = fakeRunner({});
+		const c = createAgentClient(base({ url: URL, makeRunner, aiEnabled: async () => false }));
+		await expect(c.discuss(agent.discussRequest)).rejects.toBeInstanceOf(AiDisabledError);
+		expect(makeRunner).not.toHaveBeenCalled();
 	});
 });

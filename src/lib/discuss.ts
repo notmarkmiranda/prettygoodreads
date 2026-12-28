@@ -1,0 +1,161 @@
+/**
+ * Discuss: a book club conversation with the agent about one book (contract
+ * C4, DiscussRequest/DiscussResponse). Pure rules shared by the app and the MCP
+ * server: the request, checking the agent's reply, appending messages to the
+ * saved discussion, the spoiler label and which questions to offer.
+ *
+ * Agent and reader text are plain text: render them as text, never as HTML.
+ */
+import type {
+	BookKnowledge,
+	DiscussMessage,
+	DiscussRequest,
+	DiscussResponse
+} from './contracts/agentApi.ts';
+
+/** reading.discussions.messages holds at most this many (a check in the table). */
+export const MAX_MESSAGES = 1000;
+/** The longest message a reader can send. */
+export const MAX_MESSAGE_LENGTH = 2000;
+/** The agent offers 3 to 5 questions; never show more than this. */
+export const MAX_QUESTIONS = 5;
+/** get_discussions without a bookId: each discussion trimmed to its last few messages. */
+export const RECENT_MESSAGES = 6;
+
+export type DiscussStatus = 'up_next' | 'reading' | 'finished' | 'abandoned';
+
+/**
+ * The progress Discuss keeps to: 0 before starting (Up next), 100 when
+ * finished, else the latest logged percent (rounded, 0 to 100). Abandoned books
+ * stop where the reader stopped.
+ */
+export function discussPercent(status: DiscussStatus, current: number): number {
+	if (status === 'up_next') return 0;
+	if (status === 'finished') return 100;
+	if (!Number.isFinite(current)) return 0;
+	return Math.min(100, Math.max(0, Math.round(current)));
+}
+
+/** The spoiler line above the conversation. */
+export function spoilerLabel(percent: number): string {
+	if (percent <= 0) return "No spoilers: you haven't started";
+	if (percent >= 100) return 'Whole book';
+	return `Spoiler-free up to ${Math.round(percent)}%`;
+}
+
+/** Shown when the agent says it doesn't know the book in detail. */
+export const GROUNDED_NOTE =
+	"I don't know this book in detail, so I'm going by its description and your thoughts.";
+
+/**
+ * The request for the next turn. With no saved messages and nothing typed, it
+ * opens the discussion (message null: the agent starts with book club
+ * questions). Otherwise the reader's text is required.
+ */
+export function discussRequest(
+	bookId: string,
+	saved: DiscussMessage[],
+	text: string | null
+): DiscussRequest {
+	const message = text?.trim() ?? '';
+	if (!message) {
+		if (saved.length) throw new Error('Write something first.');
+		return { kind: 'discuss', bookId, message: null };
+	}
+	if (message.length > MAX_MESSAGE_LENGTH)
+		throw new Error(`Keep it under ${MAX_MESSAGE_LENGTH} characters.`);
+	return { kind: 'discuss', bookId, message };
+}
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const KNOWLEDGE: BookKnowledge[] = ['well', 'some', 'none'];
+
+/** Clean question strings: trimmed, non-empty, unique, at most MAX_QUESTIONS. */
+export function cleanQuestions(raw: unknown): string[] {
+	if (!Array.isArray(raw)) return [];
+	const out: string[] = [];
+	for (const q of raw) {
+		const t = isStr(q) ? q.trim() : '';
+		if (t && !out.includes(t)) out.push(t);
+	}
+	return out.slice(0, MAX_QUESTIONS);
+}
+
+/** Checks the agent's structured_response; throws on anything that isn't a discuss reply. */
+export function parseDiscussResponse(json: unknown, bookId: string): DiscussResponse {
+	const r = json as Partial<DiscussResponse> | null;
+	const bad = (why: string): never => {
+		throw new Error(`The discuss service sent an unexpected reply (${why}).`);
+	};
+	if (!r || r.kind !== 'discuss') bad('kind');
+	if (r!.bookId !== bookId) bad('book');
+	if (!isStr(r!.traceId) || !isStr(r!.agentVersion)) bad('ids');
+	if (!isStr(r!.reply) || !r!.reply.trim()) bad('reply');
+	const pct = Number(r!.spoilerLimitPercent);
+	if (!Number.isFinite(pct)) bad('spoilerLimitPercent');
+	const knowledge = KNOWLEDGE.includes(r!.knowledge as BookKnowledge)
+		? (r!.knowledge as BookKnowledge)
+		: 'none';
+	return {
+		kind: 'discuss',
+		bookId,
+		traceId: r!.traceId!,
+		agentVersion: r!.agentVersion!,
+		reply: r!.reply!.trim(),
+		questions: cleanQuestions(r!.questions),
+		knowledge,
+		// Not knowing the book well always means grounded, whatever the flag says.
+		grounded: r!.grounded === true || knowledge !== 'well',
+		spoilerLimitPercent: Math.min(100, Math.max(0, Math.round(pct)))
+	};
+}
+
+/** Saved messages (reading.discussions.messages), keeping only well-formed ones. */
+export function parseMessages(raw: unknown): DiscussMessage[] {
+	if (!Array.isArray(raw)) return [];
+	const out: DiscussMessage[] = [];
+	for (const m of raw) {
+		const x = m as Partial<DiscussMessage> | null;
+		if (!x || (x.role !== 'reader' && x.role !== 'agent')) continue;
+		if (!isStr(x.text) || !x.text.trim() || !isStr(x.at)) continue;
+		const msg: DiscussMessage = { role: x.role, text: x.text, at: x.at };
+		const questions = cleanQuestions(x.questions);
+		if (x.role === 'agent' && questions.length) msg.questions = questions;
+		if (x.role === 'agent' && isStr(x.traceId) && x.traceId) msg.traceId = x.traceId;
+		out.push(msg);
+	}
+	return out;
+}
+
+/**
+ * The saved discussion after one turn: the reader's message (none when the
+ * agent opened) and the agent's reply with its questions and trace id. The
+ * oldest messages drop off past MAX_MESSAGES.
+ */
+export function appendTurn(
+	saved: DiscussMessage[],
+	readerText: string | null,
+	res: DiscussResponse,
+	now: Date = new Date()
+): DiscussMessage[] {
+	const at = now.toISOString();
+	const next = [...saved];
+	if (readerText) next.push({ role: 'reader', text: readerText, at });
+	const agent: DiscussMessage = { role: 'agent', text: res.reply, at, traceId: res.traceId };
+	if (res.questions.length) agent.questions = res.questions;
+	next.push(agent);
+	return next.slice(-MAX_MESSAGES);
+}
+
+/**
+ * Questions to offer under the conversation: those of the agent's latest
+ * message, while the reader hasn't answered it yet.
+ */
+export function openQuestions(messages: DiscussMessage[]): string[] {
+	const last = messages.at(-1);
+	return last?.role === 'agent' ? (last.questions ?? []) : [];
+}
+
+/** The last `n` messages (get_discussions across books). */
+export const lastMessages = (messages: DiscussMessage[], n = RECENT_MESSAGES) =>
+	n > 0 ? messages.slice(-n) : [];

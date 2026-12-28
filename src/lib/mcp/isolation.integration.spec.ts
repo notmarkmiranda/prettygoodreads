@@ -128,6 +128,16 @@ async function seed(r: Reader) {
 		`${n} pick`
 	);
 	ok(
+		await db.from('discussions').insert({
+			book_id: byTitle('Reading'),
+			messages: [
+				{ role: 'agent', text: `Welcome, ${n}.`, at: new Date().toISOString(), questions: ['Q?'] },
+				{ role: 'reader', text: `${n} thinks so.`, at: new Date().toISOString() }
+			]
+		}),
+		`${n} discussion`
+	);
+	ok(
 		await db.from('year_recaps').insert({
 			year: YEAR,
 			cutoff: today,
@@ -165,7 +175,8 @@ async function call(name: McpToolName, args: Record<string, unknown>, token?: st
 	return body.result.structuredContent as Record<string, unknown>;
 }
 
-const ARGS: Record<McpToolName, Record<string, unknown>> = {
+/** Each tool's arguments for a reader (get_library_book and get_discussions name their own book). */
+const ARGS = (r?: Reader): Record<McpToolName, Record<string, unknown>> => ({
 	get_reading_history: {},
 	get_current_books: {},
 	get_finish_timeline: { months: 3 },
@@ -173,8 +184,11 @@ const ARGS: Record<McpToolName, Record<string, unknown>> = {
 	search_candidates: { query: 'piranesi' },
 	get_book: { openLibraryId: '/works/OL3W' },
 	get_year_facts: { year: YEAR },
-	get_pick_history: {}
-};
+	get_pick_history: {},
+	// The Reading book (index 1): no Open Library work, so no outside calls.
+	get_library_book: { bookId: r?.bookIds[1] ?? '00000000-0000-4000-8000-000000000000' },
+	get_discussions: {}
+});
 
 // Open Library is stubbed so the test only depends on the local stack.
 const realFetch = globalThis.fetch;
@@ -236,7 +250,7 @@ describe.skipIf(!RUN)('MCP isolation (local Supabase)', () => {
 	for (const tool of MCP_TOOL_NAMES) {
 		it(`${tool}: each reader sees only their own rows`, async () => {
 			for (const [me, other] of [readers, [...readers].reverse()]) {
-				const out = await call(tool, ARGS[tool], me.token);
+				const out = await call(tool, ARGS(me)[tool], me.token);
 				expect(out.error, JSON.stringify(out)).toBeUndefined();
 				const text = JSON.stringify(out);
 				expect(text).not.toContain(other.name);
@@ -282,6 +296,45 @@ describe.skipIf(!RUN)('MCP isolation (local Supabase)', () => {
 		}
 	});
 
+	it("Discuss tools: your own book and discussion, never the other reader's", async () => {
+		for (const [me, other] of [readers, [...readers].reverse()]) {
+			const own = (await call('get_library_book', { bookId: me.bookIds[1] }, me.token)) as {
+				book: { title: string; status: string; percent: number };
+			};
+			expect(own.book).toMatchObject({
+				title: `${me.name} Reading`,
+				status: 'reading',
+				percent: 35
+			});
+			for (const bookId of other.bookIds) {
+				expect(await call('get_library_book', { bookId }, me.token)).toMatchObject({
+					error: 'not_found'
+				});
+				expect(await call('get_discussions', { bookId }, me.token)).toEqual({ discussions: [] });
+			}
+			const mine = (await call('get_discussions', { bookId: me.bookIds[1] }, me.token)) as {
+				discussions: { title: string; messages: { text: string }[] }[];
+			};
+			expect(mine.discussions).toHaveLength(1);
+			expect(mine.discussions[0].title).toBe(`${me.name} Reading`);
+			expect(mine.discussions[0].messages.map((m) => m.text)).toEqual([
+				`Welcome, ${me.name}.`,
+				`${me.name} thinks so.`
+			]);
+			const recent = (await call('get_discussions', {}, me.token)) as { discussions: unknown[] };
+			expect(recent.discussions).toHaveLength(1);
+		}
+	});
+
+	it("a reader can't save a discussion on someone else's book", async () => {
+		const [a, b] = readers;
+		const { error } = await a.client
+			.schema('reading')
+			.from('discussions')
+			.insert({ book_id: b.bookIds[0], messages: [] });
+		expect(error).not.toBeNull();
+	});
+
 	it('marks inLibrary from the caller’s own library only', async () => {
 		const [a, b] = readers;
 		const forA = (await call('search_candidates', { query: 'piranesi' }, a.token)) as {
@@ -315,9 +368,10 @@ describe.skipIf(!RUN)('MCP isolation (local Supabase)', () => {
 	it("answers 'unauthorized' without a valid token", async () => {
 		const forged = readers[0].token.slice(0, -4) + 'abcd';
 		for (const tool of MCP_TOOL_NAMES) {
-			expect(await call(tool, ARGS[tool])).toMatchObject({ error: 'unauthorized' });
-			expect(await call(tool, ARGS[tool], 'not-a-token')).toMatchObject({ error: 'unauthorized' });
-			expect(await call(tool, ARGS[tool], forged)).toMatchObject({ error: 'unauthorized' });
+			const args = ARGS(readers[0])[tool];
+			expect(await call(tool, args)).toMatchObject({ error: 'unauthorized' });
+			expect(await call(tool, args, 'not-a-token')).toMatchObject({ error: 'unauthorized' });
+			expect(await call(tool, args, forged)).toMatchObject({ error: 'unauthorized' });
 		}
 	});
 
@@ -341,7 +395,7 @@ describe.skipIf(!RUN)('MCP isolation (local Supabase)', () => {
 		try {
 			for (const r of readers) {
 				for (const tool of MCP_TOOL_NAMES) {
-					expect(await call(tool, ARGS[tool], r.token)).toEqual({
+					expect(await call(tool, ARGS(r)[tool], r.token)).toEqual({
 						error: 'ai_disabled',
 						message: 'AI features are turned off.'
 					});

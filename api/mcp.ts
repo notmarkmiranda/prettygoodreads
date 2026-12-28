@@ -1,5 +1,5 @@
 /**
- * The Good Pages MCP server: eight read-only tools for the reading agent
+ * The Good Pages MCP server: ten read-only tools for the reading agent
  * (contract C2, src/lib/contracts/mcp.ts), at POST /api/mcp (Streamable HTTP).
  *
  * Every call carries the reader's own Supabase access token

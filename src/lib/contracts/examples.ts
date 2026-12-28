@@ -9,7 +9,9 @@ import { CARD_IDS, YEAR_FACTS_VERSION, type FactBook, type YearFacts } from './y
 import type {
 	GetBookOutput,
 	GetCurrentBooksOutput,
+	GetDiscussionsOutput,
 	GetFinishTimelineOutput,
+	GetLibraryBookOutput,
 	GetPickHistoryOutput,
 	GetReadingHistoryOutput,
 	GetUpNextOutput,
@@ -17,7 +19,14 @@ import type {
 	McpError,
 	SearchCandidatesOutput
 } from './mcp.ts';
-import type { PicksRequest, PicksResponse, RecapRequest, RecapResponse } from './agentApi.ts';
+import type {
+	DiscussRequest,
+	DiscussResponse,
+	PicksRequest,
+	PicksResponse,
+	RecapRequest,
+	RecapResponse
+} from './agentApi.ts';
 
 const piranesi: FactBook = {
 	id: '0b9d3a2e-1111-4c1a-9a00-000000000001',
@@ -214,7 +223,56 @@ export const mcp = {
 			}
 		],
 		settings: { swapDays: 14, cooldownDays: 56 }
-	} satisfies GetPickHistoryOutput
+	} satisfies GetPickHistoryOutput,
+	get_library_book: {
+		book: {
+			id: '0b9d3a2e-1111-4c1a-9a00-000000000010',
+			title: 'The Left Hand of Darkness',
+			author: 'Ursula K. Le Guin',
+			pages: 304,
+			tags: ['science fiction'],
+			rating: null,
+			isbn: null,
+			openLibraryId: '/works/OL59800W',
+			referredBy: null,
+			reread: false,
+			status: 'reading',
+			percent: 42,
+			startedOn: '2026-12-15',
+			finishedOn: null,
+			firstPublishYear: 1969,
+			description: 'An envoy visits a planet whose people have no fixed sex.',
+			subjects: ['science fiction', 'gender', 'diplomacy']
+		}
+	} satisfies GetLibraryBookOutput,
+	get_discussions: {
+		discussions: [
+			{
+				bookId: '0b9d3a2e-1111-4c1a-9a00-000000000010',
+				title: 'The Left Hand of Darkness',
+				author: 'Ursula K. Le Guin',
+				updatedAt: '2026-12-28T20:15:00Z',
+				messages: [
+					{
+						role: 'agent',
+						text: "You're 42% in, so I'll keep to what's happened so far. A few questions to start:",
+						at: '2026-12-28T20:14:00Z',
+						questions: [
+							'What did you make of Genly Ai as a narrator so far?',
+							'How has the cold shaped the people you have met?',
+							'Which idea about gender has surprised you most?'
+						],
+						traceId: '1d2e3f40-3333-4c3c-9c00-000000000004'
+					},
+					{
+						role: 'reader',
+						text: 'The narrator feels distant on purpose, I think.',
+						at: '2026-12-28T20:15:00Z'
+					}
+				]
+			}
+		]
+	} satisfies GetDiscussionsOutput
 };
 
 export const agent = {
@@ -292,7 +350,29 @@ export const agent = {
 			description: 'Short bursts, big finishes: your favorite took 6 days.'
 		},
 		order: null
-	} satisfies RecapResponse
+	} satisfies RecapResponse,
+	discussOpenRequest: {
+		kind: 'discuss',
+		bookId: '0b9d3a2e-1111-4c1a-9a00-000000000010',
+		message: null
+	} satisfies DiscussRequest,
+	discussRequest: {
+		kind: 'discuss',
+		bookId: '0b9d3a2e-1111-4c1a-9a00-000000000010',
+		message: 'The narrator feels distant on purpose, I think.'
+	} satisfies DiscussRequest,
+	discussResponse: {
+		kind: 'discuss',
+		bookId: '0b9d3a2e-1111-4c1a-9a00-000000000010',
+		traceId: '1d2e3f40-3333-4c3c-9c00-000000000005',
+		agentVersion: 'discuss-v1',
+		reply:
+			'That distance seems deliberate: he reports like an envoy, not a friend. Has anyone in the story broken through it yet?',
+		questions: [],
+		knowledge: 'well',
+		grounded: false,
+		spoilerLimitPercent: 42
+	} satisfies DiscussResponse
 };
 
 /** Every example by file name, for the JSON export. */
@@ -303,5 +383,8 @@ export const allExamples: Record<string, unknown> = {
 	'agent-picks-request': agent.picksRequest,
 	'agent-picks-response': agent.picksResponse,
 	'agent-recap-request': agent.recapRequest,
-	'agent-recap-response': agent.recapResponse
+	'agent-recap-response': agent.recapResponse,
+	'agent-discuss-open-request': agent.discussOpenRequest,
+	'agent-discuss-request': agent.discussRequest,
+	'agent-discuss-response': agent.discussResponse
 };

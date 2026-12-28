@@ -48,6 +48,8 @@
 	} from '#lib/data.ts';
 	import { summarize, localToday, daysBetween } from '#lib/progress.ts';
 	import { formatDate, pct, plural } from '#lib/format.ts';
+	import { appSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
+	import { discussAvailable } from '#lib/discussFlow.svelte.ts';
 
 	const id = page.params.id as string;
 
@@ -83,6 +85,10 @@
 		}
 	}
 	load();
+
+	// Discuss: on every book while AI is on (never during View as).
+	loadAppSettings();
+	const canDiscuss = $derived(appSettings.loaded && discussAvailable());
 
 	// Everyone's ratings of this book (yours included); shown when there are any.
 	let readers = $state<RatingCounts | null>(null);
@@ -346,6 +352,9 @@
 					label="Recommend"
 					onclick={() => (recommending = true)}
 				/>
+				{#if canDiscuss}
+					<Button href={`/book/${id}/discuss`} variant="secondary" fullWidth label="Discuss" />
+				{/if}
 			</div>
 			<RecommendPanel {book} bind:open={recommending} />
 
@@ -493,6 +502,9 @@
 				label="Recommend"
 				onclick={() => (recommending = true)}
 			/>
+			{#if canDiscuss}
+				<Button href={`/book/${id}/discuss`} variant="secondary" fullWidth label="Discuss" />
+			{/if}
 		</div>
 		{#if book.status === 'reading' || book.status === 'abandoned'}
 			<div class="more-actions write-only">

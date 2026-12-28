@@ -13,6 +13,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
 	{
+		date: '2026-12-28',
+		title: 'Discuss any book',
+		items: [
+			'Tap Discuss on any book for a book club conversation about it, with a few questions to get started.',
+			"It stays spoiler-free up to where you are, and talks about themes before you've even started.",
+			'Your conversation is saved, so you can pick it up where you left off.'
+		]
+	},
+	{
 		// Ships with the AI features; set to the day it goes live.
 		date: '2026-12-23',
 		title: 'Picks for you, and Your 2026 in Pages',
