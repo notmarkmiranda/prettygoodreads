@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { askLabel, askText, looksLikeQuestion, showAskRow, ASK_MAX_LENGTH } from './ask.ts';
+import {
+	askLabel,
+	askText,
+	isClearRequest,
+	looksLikeQuestion,
+	showAskRow,
+	ASK_MAX_LENGTH
+} from './ask.ts';
 
 const found = { done: true, results: 5 };
 const searching = { done: false, results: 0 };
@@ -54,5 +61,33 @@ describe('askText and askLabel', () => {
 
 	it('labels the row with the text', () => {
 		expect(askLabel(' something short ')).toBe("Ask for picks: 'something short'");
+	});
+});
+
+describe('isClearRequest (asks by itself)', () => {
+	it('matches clear requests', () => {
+		for (const t of [
+			'parenting book under 300 pages',
+			'something funny',
+			'Recommend a thriller',
+			'what should I read next?',
+			'books like Project Hail Mary',
+			'a sci-fi read under 400 pages',
+			'anything short?'
+		])
+			expect(isClearRequest(t), t).toBe(true);
+	});
+	it('never matches plain titles, authors or short text', () => {
+		for (const t of [
+			'Project Hail Mary',
+			'Andy Weir',
+			'The Night Circus',
+			'9780593135204',
+			'Red Rising',
+			'like',
+			'a book',
+			'300 pages'
+		])
+			expect(isClearRequest(t), t).toBe(false);
 	});
 });
