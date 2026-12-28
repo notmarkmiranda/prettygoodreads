@@ -65,6 +65,7 @@
 	loadStats();
 
 	const today = localToday();
+	const recapYear = Number(today.slice(0, 4));
 	const activeIn = (u: UserStats, days: number) =>
 		!!u.last_log_on && daysBetween(u.last_log_on, today) <= days;
 
@@ -269,6 +270,28 @@
 				</div>
 				<Button type="submit" variant="secondary" loading={aiBusy} label="Save" />
 			</form>
+			<div class="recap-demo">
+				<h3>Year in Pages copy</h3>
+				<p class="muted note">
+					Compare your {recapYear} recap's AI copy with the template copy. The year page also has an admin-only
+					switch (AI copy / Template copy) next to Share; under View as it uses the viewed reader's saved
+					recap (opted-in readers only). With AI off, everyone sees template copy.
+				</p>
+				<div class="recap-links">
+					<Button
+						size="sm"
+						variant="secondary"
+						href={`/year/${recapYear}?copy=ai`}
+						label="AI copy"
+					/>
+					<Button
+						size="sm"
+						variant="secondary"
+						href={`/year/${recapYear}?copy=template`}
+						label="Template copy"
+					/>
+				</div>
+			</div>
 		{/if}
 		{#if aiResult}
 			<Alert variant={aiResult.ok ? 'success' : 'danger'}>{aiResult.text}</Alert>
@@ -489,5 +512,17 @@
 	.note {
 		margin: 0;
 		font-size: var(--cinder-text-sm);
+	}
+	.recap-demo {
+		margin-top: 1.25rem;
+	}
+	.recap-demo h3 {
+		margin: 0 0 0.25rem;
+		font-size: 1rem;
+	}
+	.recap-links {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
 	}
 </style>

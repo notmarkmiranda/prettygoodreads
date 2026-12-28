@@ -12,29 +12,100 @@
 	import { yearCards } from '#lib/yearCards.ts';
 	import { cardToPng, fetchCovers, shareFileName, shareOrDownload } from '#lib/yearShare.ts';
 	import { viewAs } from '#lib/viewAs.svelte.ts';
+	import { appSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
+	import { loadSettings, settings } from '#lib/settings.svelte.ts';
+	import { ensureRecap } from '#lib/recapFlow.svelte.ts';
+	import {
+		applyRecapCopy,
+		copyMode,
+		toStoredCopy,
+		toggleReaction,
+		withFeedback,
+		type Reaction,
+		type RecapFeedback
+	} from '#lib/recap.ts';
+	import { listRecapFeedback, saveRecapFeedback } from '#lib/data.ts';
 
 	const year = $derived(/^\d{4}$/.test(page.params.year ?? '') ? Number(page.params.year) : null);
 
 	let loaded = $state<LoadedYear | null | undefined>(undefined);
 	let error = $state('');
 	let index = $state(0);
+	let feedback = $state<RecapFeedback>({});
+
+	// Builds this year's recap in the background if it's time (see recapFlow);
+	// this visit keeps showing what it loaded.
+	ensureRecap().catch((e) => console.warn('Year in Pages recap', e));
 
 	$effect(() => {
 		const y = year;
 		loaded = undefined;
 		error = '';
 		index = 0;
+		feedback = {};
 		if (y === null) return;
-		loadYear(y)
-			.then((r) => {
-				if (y === year) loaded = r;
+		Promise.all([loadYear(y), loadAppSettings(), loadSettings()])
+			.then(([r]) => {
+				if (y !== year) return;
+				loaded = r;
+				if (r?.recap?.status === 'ready' && !viewAs.target)
+					listRecapFeedback(y)
+						.then((f) => y === year && (feedback = f))
+						.catch(() => {});
 			})
 			.catch((e) => (error = (e as Error).message));
 	});
 
-	// Template copy for now; the AI's lines plug in here later (contract C4).
-	const cards = $derived(loaded ? yearCards(loaded.facts) : []);
+	// The AI's copy, when the recap is ready and saved with some (contract C4).
+	const aiCopy = $derived(
+		loaded?.recap?.status === 'ready' && year !== null
+			? toStoredCopy(loaded.recap.copy, year)
+			: null
+	);
+	// AI off: template copy. The admin can compare with ?copy=template|ai.
+	const mode = $derived(
+		copyMode({
+			aiOn: appSettings.ai_enabled,
+			hasCopy: !!aiCopy,
+			isAdmin: settings.isAdmin,
+			param: page.url.searchParams.get('copy')
+		})
+	);
+	const canCompare = $derived(settings.isAdmin && appSettings.ai_enabled && !!aiCopy);
+	function switchCopy() {
+		goto(`?copy=${mode === 'ai' ? 'template' : 'ai'}`, { replace: true, reset: false });
+	}
+	const cards = $derived.by(() => {
+		if (!loaded) return [];
+		const t = yearCards(loaded.facts);
+		return mode === 'ai' ? applyRecapCopy(t, aiCopy) : t;
+	});
 	const card = $derived(cards[index]);
+
+	// 😀 / ☹️ per card and share counts, on your own saved recap only (the
+	// feedback table hangs off it). Stored for the agent's feedback reports.
+	const canReact = $derived(loaded?.recap?.status === 'ready' && !viewAs.target);
+	async function react(r: Reaction) {
+		if (!card || year === null) return;
+		const id = card.id;
+		const before = feedback;
+		const reaction = toggleReaction(feedback[id]?.reaction, r);
+		feedback = withFeedback(feedback, id, { reaction });
+		try {
+			await saveRecapFeedback(year, id, { reaction });
+		} catch {
+			feedback = before;
+		}
+	}
+	async function countShare(id: NonNullable<typeof card>['id']) {
+		if (!canReact || year === null) return;
+		feedback = withFeedback(feedback, id, { share: true });
+		try {
+			await saveRecapFeedback(year, id, { shares: feedback[id]?.shares ?? 1 });
+		} catch {
+			/* a lost share count is fine */
+		}
+	}
 
 	let cameFromApp = false;
 	afterNavigate(({ from }) => {
@@ -98,7 +169,9 @@
 			drawable = await fetchCovers(urls);
 			await tick();
 			const blob = await cardToPng(cardNode, drawable);
-			await shareOrDownload(blob, shareFileName(year, card.id), `My ${year} in Pages`);
+			const id = card.id;
+			if (await shareOrDownload(blob, shareFileName(year, id), `My ${year} in Pages`))
+				countShare(id);
 		} catch (e) {
 			shareError = (e as Error).message || 'Couldn’t save the picture.';
 		} finally {
@@ -149,6 +222,15 @@
 							· so far{/if}{#if viewAs.target}
 							· viewing {viewAs.target.email}{/if}
 					</span>
+					{#if canCompare}
+						<Button
+							size="sm"
+							variant="ghost"
+							label={mode === 'ai' ? 'AI copy' : 'Template copy'}
+							title="Admin: switch between the AI's copy and the template copy"
+							onclick={switchCopy}
+						/>
+					{/if}
 					<Button size="sm" variant="ghost" label="Share" loading={sharing} onclick={share} />
 					<Button size="sm" variant="ghost" label="Close" onclick={close} />
 				</div>
@@ -157,7 +239,15 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="stage" {onclick} {onpointerdown} {onpointerup}>
 				{#key card.id}
-					<YearCard {card} {year} accent={(index % 8) + 1} {drawable} bind:node={cardNode} />
+					<YearCard
+						{card}
+						{year}
+						accent={(index % 8) + 1}
+						{drawable}
+						reaction={feedback[card.id]?.reaction ?? null}
+						onreact={canReact ? react : undefined}
+						bind:node={cardNode}
+					/>
 				{/key}
 			</div>
 			{#if shareError}

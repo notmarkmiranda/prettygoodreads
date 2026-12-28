@@ -77,16 +77,19 @@ export async function cardToPng(node: HTMLElement, covers: Map<string, Blob>): P
 	return blob;
 }
 
-/** Open the share sheet, or download the file where sharing files isn't supported. */
-export async function shareOrDownload(blob: Blob, name: string, title: string): Promise<void> {
+/**
+ * Open the share sheet, or download the file where sharing files isn't
+ * supported. True when it was shared or downloaded, false when the sheet was closed.
+ */
+export async function shareOrDownload(blob: Blob, name: string, title: string): Promise<boolean> {
 	const file = new File([blob], name, { type: 'image/png' });
 	if (shareMethod(navigator, file) === 'share') {
 		try {
 			await navigator.share({ files: [file], title });
-			return;
+			return true;
 		} catch (e) {
-			// Closing the share sheet isn't an error.
-			if ((e as Error).name === 'AbortError') return;
+			// Closing the share sheet isn't an error (and isn't a share).
+			if ((e as Error).name === 'AbortError') return false;
 			// Not allowed (e.g. no user gesture left): fall back to a download.
 		}
 	}
@@ -98,4 +101,5 @@ export async function shareOrDownload(blob: Blob, name: string, title: string): 
 	a.click();
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(url), 10_000);
+	return true;
 }

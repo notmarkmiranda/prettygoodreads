@@ -1,12 +1,12 @@
 /**
- * Reads for "Your Year in Pages". Read-only, and View as aware: books and
- * progress come through data.ts (readFrom), and a saved recap through the
- * admin's read-only function while viewing.
+ * Reads for "Your Year in Pages". Read-only, and View as aware: books,
+ * progress and a saved recap come through data.ts (readFrom, and the admin's
+ * read-only function while viewing).
  */
 import { db } from './supabase';
 import { viewing } from './viewAs.svelte.ts';
 import { loadSettings, settings } from './settings.svelte.ts';
-import { listBooks, listProgress } from './data.ts';
+import { getYearRecap, listBooks, listProgress, type SavedRecap } from './data.ts';
 import { localToday, type ISODate } from './progress.ts';
 import type { YearFacts } from './contracts/yearFacts.ts';
 import { buildYearFacts, recapCutoff, savedFacts, type YearBook } from './yearInPages.ts';
@@ -26,29 +26,22 @@ async function cutoffSetting(): Promise<{ month: number; day: number }> {
 	return { month: 12, day: 22 };
 }
 
-/** This year's saved recap row, if any (owner, or the viewed reader's). */
-async function savedRecap(year: number): Promise<{ status: unknown; facts: unknown } | null> {
-	try {
-		const t = viewing();
-		const res = t
-			? await db()
-					.rpc('admin_view_year_recap', { p_user: t.userId, p_year: year })
-					.select('status, facts')
-					.maybeSingle()
-			: await db().from('year_recaps').select('status, facts').eq('year', year).maybeSingle();
-		if (res.error) return null;
-		return res.data as { status: unknown; facts: unknown } | null;
-	} catch {
-		return null;
-	}
-}
-
 export interface LoadedYear {
 	facts: YearFacts;
 	/** 'saved': the frozen facts of this year's ready recap. */
 	source: 'saved' | 'computed';
 	/** The cutoff hasn't passed yet: the year so far. */
 	soFar: boolean;
+	/** The year's saved recap row (any status), for its AI copy and reactions. */
+	recap: SavedRecap | null;
+	/** The admin's cutoff date for this year (the current year only). */
+	cutoff: ISODate | null;
+}
+
+/** The admin's cutoff date for a year, whether or not it has passed. */
+export async function yearCutoff(year: number): Promise<ISODate | null> {
+	const setting = await cutoffSetting();
+	return recapCutoff(year, `${year}-12-31`, setting.month, setting.day);
 }
 
 /** A year's facts, or null for a year that hasn't started. */
@@ -61,10 +54,11 @@ export async function loadYear(
 	const cutoff = recapCutoff(year, today, setting?.month, setting?.day);
 	if (!cutoff) return null;
 
-	if (current) {
-		const saved = savedFacts(await savedRecap(year), year);
-		if (saved) return { facts: saved, source: 'saved', soFar: false };
-	}
+	// A recap built in its December stays frozen, in January too.
+	const recap = await getYearRecap(year);
+	const full = current ? recapCutoff(year, `${year}-12-31`, setting?.month, setting?.day) : null;
+	const saved = savedFacts(recap, year);
+	if (saved) return { facts: saved, source: 'saved', soFar: false, recap, cutoff: full };
 
 	const [books, days] = await Promise.all([listBooks(), listProgress(), loadSettings()]);
 	const facts = buildYearFacts(
@@ -79,6 +73,11 @@ export async function loadYear(
 		cutoff
 	);
 	// Before the end of the admin's cutoff day, the current year is still going.
-	const full = recapCutoff(year, `${year}-12-31`, setting?.month, setting?.day);
-	return { facts, source: 'computed', soFar: current && !!full && today <= full };
+	return {
+		facts,
+		source: 'computed',
+		soFar: current && !!full && today <= full,
+		recap,
+		cutoff: full
+	};
 }
