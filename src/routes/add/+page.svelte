@@ -28,7 +28,7 @@
 		showPicks,
 		startAskSession
 	} from '#lib/picksFlow.svelte.ts';
-	import { askLabel, askText, looksLikeQuestion, showAskRow } from '#lib/ask.ts';
+	import { askLabel, askText, showAskRow, isClearRequest, AUTO_ASK_DELAY_MS } from '#lib/ask.ts';
 
 	const today = localToday();
 
@@ -99,12 +99,24 @@
 	// The text of the last Ask; its picks show in place of the results.
 	let asked = $state<string | null>(null);
 	const showAsk = $derived(picksAvailable() && showAskRow(query));
-	const askFirst = $derived(
-		looksLikeQuestion(query, { done: !searching && !searchError, results: results.length })
-	);
 	function ask() {
+		clearTimeout(autoAskTimer);
 		asked = askText(query);
 		requestPicks('ask', { ask: asked });
+	}
+
+	// A clear request ("parenting book under 300 pages") asks by itself once the
+	// reader stops typing for a moment; anything else waits for a tap on the row.
+	let autoAskTimer: ReturnType<typeof setTimeout> | undefined;
+	let lastAutoAsk = '';
+	function scheduleAutoAsk(v: string) {
+		clearTimeout(autoAskTimer);
+		if (!picksAvailable() || !isClearRequest(v) || askText(v) === lastAutoAsk) return;
+		autoAskTimer = setTimeout(() => {
+			if (askText(query) !== askText(v) || asked) return;
+			lastAutoAsk = askText(v);
+			ask();
+		}, AUTO_ASK_DELAY_MS);
 	}
 
 	// Debounced search (~300 ms), cancelling any request still in flight.
@@ -113,6 +125,7 @@
 	function onQuery(v: string) {
 		query = v;
 		asked = null;
+		scheduleAutoAsk(v);
 		clearTimeout(timer);
 		inflight?.abort();
 		if (v.trim().length < 2) {
@@ -313,6 +326,8 @@
 		</button>
 	{/snippet}
 
+	{#if showAsk && !asked}{@render askRow()}{/if}
+
 	{#if asked}
 		<PicksBox heading={`Picks for '${asked}'`} showMessage />
 		<div class="back-to-search">
@@ -325,7 +340,6 @@
 	{#if asked}
 		<!-- Ask results replace the search results until the text changes. -->
 	{:else if searching}
-		{#if showAsk && askFirst}{@render askRow()}{/if}
 		<SearchPlaceholder />
 	{:else if searchError}
 		<Alert variant="warning">{searchError}</Alert>
@@ -334,7 +348,6 @@
 	{/if}
 
 	{#if !searching && !asked}
-		{#if showAsk && askFirst}{@render askRow()}{/if}
 		<ul class="results">
 			{#each results as r (r.externalId)}
 				<li class="result">
@@ -364,7 +377,6 @@
 				</li>
 			{/each}
 		</ul>
-		{#if showAsk && !askFirst}{@render askRow()}{/if}
 		{#if shareLink}
 			<p class="share-link">
 				Copy this link: <input
