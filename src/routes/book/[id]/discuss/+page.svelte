@@ -38,10 +38,10 @@
 
 	const d = $derived(discussions[id]);
 	const available = $derived(ready && appSettings.ai_enabled && discussAvailable());
-	// The agent's limit once it has answered; until then, your progress as the app sees it.
-	const limit = $derived(
-		d?.spoilerLimit ?? (book ? discussPercent(book.status, currentPercent(book, days)) : 0)
-	);
+	// Your progress as the app sees it (the same as the agent's get_library_book).
+	const progress = $derived(book ? discussPercent(book.status, currentPercent(book, days)) : 0);
+	// The agent's limit once it has answered this visit; until then, your progress.
+	const limit = $derived(d?.spoilerLimit ?? progress);
 	const questions = $derived(d && !d.thinking ? openQuestions(d.messages) : []);
 
 	async function load() {
@@ -49,7 +49,7 @@
 			[book, days] = await Promise.all([getBook(id), listProgress([id])]);
 			await loadAppSettings();
 			ready = true;
-			if (discussAvailable()) openDiscussion(id);
+			if (discussAvailable()) openDiscussion(id, progress);
 		} catch (e) {
 			error = (e as Error).message;
 		}
@@ -125,7 +125,11 @@
 				<li class="msg agent thinking">
 					<Spinner size="sm" label="Thinking" />
 					<span class="muted">
-						{d.pending === null ? 'Getting the book club started…' : 'Thinking…'}
+						{d.pending !== null
+							? 'Thinking…'
+							: d.messages.length
+								? 'Catching up on where you are…'
+								: 'Getting the book club started…'}
 					</span>
 				</li>
 			{/if}
@@ -149,7 +153,7 @@
 							size="sm"
 							variant="secondary"
 							label="Try again"
-							onclick={() => openDiscussion(id)}
+							onclick={() => openDiscussion(id, progress)}
 						/>
 					</div>
 				{/if}

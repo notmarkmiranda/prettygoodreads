@@ -12,6 +12,7 @@ import {
 	openQuestions,
 	parseDiscussResponse,
 	parseMessages,
+	shouldCheckIn,
 	spoilerLabel
 } from './discuss.ts';
 
@@ -52,6 +53,15 @@ describe('discussRequest', () => {
 		const saved: DiscussMessage[] = [{ role: 'agent', text: 'Hi', at }];
 		expect(() => discussRequest(BOOK, saved, '')).toThrow(/Write something/);
 		expect(() => discussRequest(BOOK, [], 'x'.repeat(MAX_MESSAGE_LENGTH + 1))).toThrow(/under/);
+	});
+
+	it('a check-in on a saved discussion sends message null', () => {
+		const saved: DiscussMessage[] = [{ role: 'agent', text: 'Hi', at }];
+		expect(discussRequest(BOOK, saved, null, { checkIn: true })).toEqual({
+			kind: 'discuss',
+			bookId: BOOK,
+			message: null
+		});
 	});
 });
 
@@ -103,14 +113,16 @@ describe('saved messages', () => {
 	);
 	const now = new Date('2026-12-28T21:00:00Z');
 
-	it('an opening turn saves just the agent message, with questions and trace id', () => {
+	it('an opening turn saves just the agent message, with questions, trace id, spoiler limit and grounded', () => {
 		expect(appendTurn([], null, res, now)).toEqual([
 			{
 				role: 'agent',
 				text: res.reply,
 				at: '2026-12-28T21:00:00.000Z',
 				traceId: res.traceId,
-				questions: ['What do you think?']
+				questions: ['What do you think?'],
+				spoilerLimitPercent: 42,
+				grounded: false
 			}
 		]);
 	});
@@ -157,6 +169,28 @@ describe('saved messages', () => {
 		expect(parseMessages({ not: 'an array' })).toEqual([]);
 	});
 
+	it('parseMessages keeps a valid spoiler limit and grounded flag on agent messages only', () => {
+		expect(
+			parseMessages([
+				{ role: 'agent', text: 'A', at, spoilerLimitPercent: 42, grounded: true },
+				{ role: 'agent', text: 'B', at, spoilerLimitPercent: 0, grounded: false },
+				{ role: 'agent', text: 'C', at, spoilerLimitPercent: 42.5, grounded: 'yes' },
+				{ role: 'agent', text: 'D', at, spoilerLimitPercent: 101 },
+				{ role: 'agent', text: 'E', at, spoilerLimitPercent: -1, grounded: null },
+				{ role: 'agent', text: 'F', at, spoilerLimitPercent: '42' },
+				{ role: 'reader', text: 'G', at, spoilerLimitPercent: 42, grounded: true }
+			])
+		).toEqual([
+			{ role: 'agent', text: 'A', at, spoilerLimitPercent: 42, grounded: true },
+			{ role: 'agent', text: 'B', at, spoilerLimitPercent: 0, grounded: false },
+			{ role: 'agent', text: 'C', at },
+			{ role: 'agent', text: 'D', at },
+			{ role: 'agent', text: 'E', at },
+			{ role: 'agent', text: 'F', at },
+			{ role: 'reader', text: 'G', at }
+		]);
+	});
+
 	it('lastMessages trims to the last few', () => {
 		const m: DiscussMessage[] = Array.from({ length: 8 }, (_, i) => ({
 			role: 'reader',
@@ -179,5 +213,47 @@ describe('question suggestions', () => {
 
 	it('cleanQuestions ignores non-arrays', () => {
 		expect(cleanQuestions('Q?')).toEqual([]);
+	});
+});
+
+describe('shouldCheckIn', () => {
+	const agentAt = (spoilerLimitPercent?: number): DiscussMessage => ({
+		role: 'agent',
+		text: 'Hi',
+		at,
+		...(spoilerLimitPercent === undefined ? {} : { spoilerLimitPercent })
+	});
+
+	it('checks in when the reader moved into a new stage', () => {
+		expect(shouldCheckIn([agentAt(0)], 1)).toBe(true); // started
+		expect(shouldCheckIn([agentAt(95)], 100)).toBe(true); // finished
+		expect(shouldCheckIn([agentAt(0)], 100)).toBe(true);
+	});
+
+	it('checks in after 10 points or more, not fewer', () => {
+		expect(shouldCheckIn([agentAt(42)], 52)).toBe(true);
+		expect(shouldCheckIn([agentAt(42)], 80)).toBe(true);
+		expect(shouldCheckIn([agentAt(42)], 51)).toBe(false);
+		expect(shouldCheckIn([agentAt(1)], 10)).toBe(false);
+	});
+
+	it('not when progress is the same or went back', () => {
+		expect(shouldCheckIn([agentAt(42)], 42)).toBe(false);
+		expect(shouldCheckIn([agentAt(42)], 20)).toBe(false);
+		expect(shouldCheckIn([agentAt(0)], 0)).toBe(false);
+		expect(shouldCheckIn([agentAt(100)], 100)).toBe(false);
+	});
+
+	it('uses the latest agent message, even with a reader message after it', () => {
+		const reader: DiscussMessage = { role: 'reader', text: 'Hm', at };
+		expect(shouldCheckIn([agentAt(0), agentAt(50), reader], 55)).toBe(false);
+		expect(shouldCheckIn([agentAt(50), agentAt(0), reader], 5)).toBe(true);
+	});
+
+	it('not for older saves without a spoiler limit, or no agent message', () => {
+		expect(shouldCheckIn([agentAt(42), agentAt()], 90)).toBe(false);
+		expect(shouldCheckIn([{ role: 'reader', text: 'Hm', at }], 90)).toBe(false);
+		expect(shouldCheckIn([], 90)).toBe(false);
+		expect(shouldCheckIn([agentAt(0)], Number.NaN)).toBe(false);
 	});
 });
