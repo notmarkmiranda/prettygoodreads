@@ -4,7 +4,9 @@
  * picks.ts; reads and writes in data.ts; the agent call in agent.ts.
  * Nothing here runs while the admin AI switch is off or during View as.
  */
-import type { PickTrigger } from './contracts/agentApi.ts';
+import type { PicksProgressEvent, PickTrigger } from './contracts/agentApi.ts';
+import type { ReasoningPart } from './picksProgress.ts';
+import { loadSettings, settings } from './settings.svelte.ts';
 import { agentClient, AiDisabledError, type AgentConversation } from './agent.ts';
 import { appSettings, loadAppSettings } from './appSettings.svelte.ts';
 import {
@@ -38,7 +40,22 @@ export const picks = $state<{
 	message: string | null;
 	/** What the last request was for. */
 	trigger: PickTrigger | null;
-}>({ shown: [], loading: false, error: '', message: null, trigger: null });
+	/** Steps the last request streamed (kept for this session, never saved). */
+	progress: PicksProgressEvent[];
+	/** Admins: the model's words during the last request. */
+	reasoning: ReasoningPart[];
+	/** The set the last request's steps belong to, once it arrived. */
+	progressSetId: string | null;
+}>({
+	shown: [],
+	loading: false,
+	error: '',
+	message: null,
+	trigger: null,
+	progress: [],
+	reasoning: [],
+	progressSetId: null
+});
 
 /** AI on and not viewing someone's library. Call after loadAppSettings(). */
 export const picksAvailable = (): boolean =>
@@ -90,12 +107,15 @@ export function requestPicks(
 	opts: { finishedBookId?: string; ask?: string } = {}
 ): Promise<void> {
 	const run = async () => {
-		await loadAppSettings();
+		await Promise.all([loadAppSettings(), loadSettings()]);
 		if (!picksAvailable()) return;
 		picks.loading = true;
 		picks.error = '';
 		picks.trigger = trigger;
 		picks.message = null;
+		picks.progress = [];
+		picks.reasoning = [];
+		picks.progressSetId = null;
 		try {
 			const [rows, unreported] = await Promise.all([listPicks(), listUnreportedOutcomes()]);
 			const byId = new Map([...rows, ...unreported].map((r) => [r.id, r]));
@@ -109,8 +129,14 @@ export function requestPicks(
 					...(opts.ask ? { ask: opts.ask } : {}),
 					outcomes
 				},
-				trigger === 'ask' ? { conversation: askConversation } : {}
+				{
+					...(trigger === 'ask' ? { conversation: askConversation } : {}),
+					onProgress: (e) => (picks.progress = [...picks.progress, e]),
+					// The model's words stream for admins only (the "Show reasoning" toggle).
+					...(settings.isAdmin ? { onReasoning: (r) => (picks.reasoning = r) } : {})
+				}
 			);
+			if (res.picks.length) picks.progressSetId = res.setId;
 			await markFeedbackSent(unreported.map((r) => r.id));
 			if (res.picks.length) await savePickSet(res, trigger);
 			// A swap was reported with this request; a replacement goes with the next one.

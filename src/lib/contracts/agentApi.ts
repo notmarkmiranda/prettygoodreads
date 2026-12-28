@@ -164,5 +164,30 @@ export interface DiscussResponse {
 	spoilerLimitPercent: number;
 }
 
+// Progress (added Dec 28, approved by Mark): steps a picks run streams while it
+// works, on the LangGraph "custom" stream mode. Code writes every step from
+// what the agent actually did (tool calls and the critic's verdicts), never the
+// model's own words. Book titles come from Open Library: render as plain text.
+// The run's final structured_response is unchanged.
+
+export type PicksProgressStep =
+	| 'history' // read the reader's library
+	| 'search' // one Open Library search
+	| 'check' // one critic pass
+	| 'done'; // the set is ready
+
+export interface PicksProgressEvent {
+	type: 'picks_progress';
+	step: PicksProgressStep;
+	/** One plain-English line, e.g. 'Searched Open Library: "short fantasy novella"'. */
+	text: string;
+	/** check only: picks the critic turned down this pass, by name, with the first reason. */
+	rejected?: { title: string; reason: string }[];
+	/** check only: how many picks passed this pass. */
+	passed?: number;
+	/** timestamptz */
+	at: string;
+}
+
 export type AgentRequest = PicksRequest | RecapRequest | DiscussRequest;
 export type AgentResponse = PicksResponse | RecapResponse | DiscussResponse;
