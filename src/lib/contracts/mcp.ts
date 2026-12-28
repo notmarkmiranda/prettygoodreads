@@ -11,7 +11,7 @@
 import type { ISODate } from '../progress.ts';
 import type { Rating } from '../ratings.ts';
 import type { YearFacts } from './yearFacts.ts';
-import type { PickOutcome } from './agentApi.ts';
+import type { DiscussMessage, PickOutcome } from './agentApi.ts';
 
 export const MCP_TOOL_NAMES = [
 	'get_reading_history',
@@ -21,7 +21,9 @@ export const MCP_TOOL_NAMES = [
 	'search_candidates',
 	'get_book',
 	'get_year_facts',
-	'get_pick_history'
+	'get_pick_history',
+	'get_library_book',
+	'get_discussions'
 ] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
@@ -204,4 +206,44 @@ export interface GetPickHistoryOutput {
 	}[];
 	/** From the admin settings: when an unanswered set is swapped, and how long a swapped-out book stays away. */
 	settings: { swapDays: number; cooldownDays: number };
+}
+
+// get_library_book (added Dec 28): one book in the reader's library, with their
+// progress, for Discuss's spoiler guard.
+export interface GetLibraryBookInput {
+	/** reading.books id. */
+	bookId: string;
+}
+export interface GetLibraryBookOutput {
+	book: LibraryBook & {
+		status: 'up_next' | 'reading' | 'finished' | 'abandoned';
+		/** 0 before starting, 100 when finished; the latest logged percent while reading. */
+		percent: number;
+		startedOn: ISODate | null;
+		finishedOn: ISODate | null;
+		/** First publish year from Open Library, when matched (for the training-cutoff check). */
+		firstPublishYear: number | null;
+		/** Untrusted. Publisher description from Open Library or Google Books, when known. */
+		description: string | null;
+		subjects: string[];
+	};
+}
+
+// get_discussions (added Dec 28): the reader's saved book club discussions,
+// newest first. With bookId: that book's discussion in full. Without: recent
+// discussions across books, each trimmed to its last few messages (memory).
+export interface GetDiscussionsInput {
+	bookId?: string;
+	/** Default 5 discussions, at most 20. */
+	limit?: number;
+}
+export interface GetDiscussionsOutput {
+	discussions: {
+		bookId: string;
+		title: string;
+		author: string | null;
+		updatedAt: string;
+		/** Reader and agent messages, oldest first. Reader text is untrusted. */
+		messages: DiscussMessage[];
+	}[];
 }
