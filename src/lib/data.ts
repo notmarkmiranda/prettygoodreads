@@ -8,7 +8,8 @@ import type { Challenge, Prompt } from './challenges.ts';
 import { rowsFromResponse, visiblePicks, type ChangeSignals, type SavedPick } from './picks.ts';
 import type { PickOutcome, PickTrigger, PicksResponse } from './contracts/agentApi.ts';
 import { appSettingsProblem, toAppSettings, type AppSettings } from './appSettings.ts';
-import type { RecapResponse } from './contracts/agentApi.ts';
+import type { DiscussMessage, RecapResponse } from './contracts/agentApi.ts';
+import { parseMessages } from './discuss.ts';
 import type { CardId, YearFacts } from './contracts/yearFacts.ts';
 import { mergeFeedback, type Reaction, type RecapFeedback, type RecapRow } from './recap.ts';
 
@@ -976,6 +977,33 @@ export async function saveRecapFeedback(
 			.upsert(
 				{ year, card, ...change, updated_at: new Date().toISOString() },
 				{ onConflict: 'user_id,year,card' }
+			)
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Book club discussions (reading.discussions; rules in discuss.ts). One per
+// book, saved by the app under your own sign-in after each agent reply; the
+// agent only reads them. Not available in View as.
+
+/** Your saved discussion of a book, oldest message first (empty when there's none). */
+export async function getDiscussion(bookId: string): Promise<DiscussMessage[]> {
+	if (viewing()) return [];
+	const row = check(
+		await db().from('discussions').select('messages').eq('book_id', bookId).maybeSingle()
+	) as { messages: unknown } | null;
+	return parseMessages(row?.messages);
+}
+
+/** Save the whole discussion of a book (one row per book, made on first save). */
+export async function saveDiscussion(bookId: string, messages: DiscussMessage[]): Promise<void> {
+	assertWritable();
+	check(
+		await db()
+			.from('discussions')
+			.upsert(
+				{ book_id: bookId, messages, updated_at: new Date().toISOString() },
+				{ onConflict: 'user_id,book_id' }
 			)
 	);
 }

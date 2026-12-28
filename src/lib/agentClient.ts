@@ -1,5 +1,5 @@
 /**
- * Calls the picks and recap agent (contract C4), an mda deployment on
+ * Calls the picks, recap and discuss agent (contract C4), an mda deployment on
  * LangSmith, straight from the browser with the LangGraph JS SDK.
  *
  * Each request creates (or, for Ask follow-ups, reuses) a thread and waits for
@@ -16,6 +16,8 @@
  */
 import type {
 	AgentRequest,
+	DiscussRequest,
+	DiscussResponse,
 	PicksRequest,
 	PicksResponse,
 	RecapRequest,
@@ -23,6 +25,7 @@ import type {
 } from './contracts/agentApi.ts';
 import { agent as examples } from './contracts/examples.ts';
 import { parsePicksResponse } from './picks.ts';
+import { parseDiscussResponse } from './discuss.ts';
 
 export class AiDisabledError extends Error {
 	constructor() {
@@ -136,6 +139,12 @@ export interface AgentClient {
 	readonly available: boolean;
 	picks(req: PicksRequest, opts?: AgentCallOptions): Promise<PicksResponse>;
 	recap(req: RecapRequest, opts?: AgentCallOptions): Promise<RecapResponse>;
+	/**
+	 * One turn of a book club discussion. Each turn is a run on a new thread:
+	 * the agent reads the conversation so far from the saved discussion
+	 * (get_discussions), so the thread holds nothing it needs later.
+	 */
+	discuss(req: DiscussRequest, opts?: AgentCallOptions): Promise<DiscussResponse>;
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -170,15 +179,56 @@ export function runSawAiOff(result: unknown): boolean {
 	});
 }
 
+/** What a reader is told when a request fails, per feature. */
+export interface ErrorTexts {
+	tryAgain: string;
+	signIn: string;
+	/** The agent answered, but not with this feature's reply. */
+	unexpected: string;
+}
+
 const TRY_AGAIN = "Couldn't get picks right now. Try again in a bit.";
+const PICKS_TEXTS: ErrorTexts = {
+	tryAgain: TRY_AGAIN,
+	signIn: 'Sign in again to get picks.',
+	unexpected: TRY_AGAIN
+};
+
+/** Discuss on an agent that doesn't support it yet answers oddly or fails: say so kindly. */
+export const DISCUSS_UNAVAILABLE = "Discuss isn't available yet. Try again later.";
+export const DISCUSS_TEXTS: ErrorTexts = {
+	tryAgain: "Couldn't reach the book club right now. Try again in a bit.",
+	signIn: 'Sign in again to discuss this book.',
+	unexpected: DISCUSS_UNAVAILABLE
+};
 
 /** A message a reader can act on, for an error from the SDK or the network. */
-export function friendlyError(e: unknown): Error {
+export function friendlyError(e: unknown, texts: ErrorTexts = PICKS_TEXTS): Error {
 	if ((e as Error)?.name === 'AbortError') return e as Error;
 	const status = (e as { status?: unknown })?.status;
-	if (status === 401 || status === 403) return new Error('Sign in again to get picks.');
+	if (status === 401 || status === 403) return new Error(texts.signIn);
 	if (status === 429) return new Error('Lots of requests right now. Try again in a minute.');
-	return new Error(TRY_AGAIN);
+	return new Error(texts.tryAgain);
+}
+
+/** The stub's discuss turn (dev only): the contract example, with questions when opening. */
+export function stubDiscuss(req: DiscussRequest, newId: () => string): DiscussResponse {
+	return {
+		...structuredClone(examples.discussResponse),
+		bookId: req.bookId,
+		traceId: newId(),
+		agentVersion: 'stub',
+		...(req.message === null
+			? {
+					reply: 'A sample opening for this book. A few questions to start:',
+					questions: [
+						'What first drew you to this book?',
+						'Which character do you find most interesting so far?',
+						'What do you think the title means?'
+					]
+				}
+			: {})
+	};
 }
 
 export function createAgentClient(deps: AgentClientDeps): AgentClient {
@@ -188,18 +238,22 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 	const available = !!deps.url || deps.allowStub !== false;
 
 	/** The run's structured_response, or the stub's reply. */
-	async function run(req: AgentRequest, opts: AgentCallOptions = {}): Promise<unknown> {
+	async function run(
+		req: AgentRequest,
+		opts: AgentCallOptions = {},
+		texts: ErrorTexts = PICKS_TEXTS
+	): Promise<unknown> {
 		// No agent to ask behaves like AI off: no box, no calls, nothing saved.
 		if (!available || !(await deps.aiEnabled())) throw new AiDisabledError();
 		const { signal, conversation } = opts;
 		if (!deps.url) {
 			await sleep(delay, signal);
-			return req.kind === 'picks'
-				? stubPicks(req, newId)
-				: { ...structuredClone(examples.recapResponse), year: req.year, traceId: newId() };
+			if (req.kind === 'picks') return stubPicks(req, newId);
+			if (req.kind === 'discuss') return stubDiscuss(req, newId);
+			return { ...structuredClone(examples.recapResponse), year: req.year, traceId: newId() };
 		}
 		const token = await deps.accessToken();
-		if (!token) throw new Error('Sign in again to get picks.');
+		if (!token) throw new Error(texts.signIn);
 		let result: unknown;
 		try {
 			const client = await makeRunner(deps.url, token);
@@ -214,11 +268,11 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 				signal
 			});
 		} catch (e) {
-			throw friendlyError(e);
+			throw friendlyError(e, texts);
 		}
 		if (runSawAiOff(result)) throw new AiDisabledError();
 		const response = (result as { structured_response?: unknown } | null)?.structured_response;
-		if (!response) throw new Error(TRY_AGAIN);
+		if (!response) throw new Error(texts.unexpected);
 		return response;
 	}
 
@@ -232,6 +286,16 @@ export function createAgentClient(deps: AgentClientDeps): AgentClient {
 			const r = (await run(req, opts)) as RecapResponse;
 			if (r?.kind !== 'recap') throw new Error('The recap service sent an unexpected reply.');
 			return r;
+		},
+		// A fresh thread per turn (no conversation): memory is the saved discussion.
+		discuss: async (req, opts) => {
+			const r = await run(req, { signal: opts?.signal }, DISCUSS_TEXTS);
+			try {
+				return parseDiscussResponse(r, req.bookId);
+			} catch (e) {
+				console.warn('discuss:', (e as Error).message);
+				throw new Error(DISCUSS_UNAVAILABLE);
+			}
 		}
 	};
 }
