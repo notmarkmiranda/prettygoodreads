@@ -50,16 +50,19 @@ export const GROUNDED_NOTE =
 /**
  * The request for the next turn. With no saved messages and nothing typed, it
  * opens the discussion (message null: the agent starts with book club
- * questions). Otherwise the reader's text is required.
+ * questions). With saved messages, message null is a check-in (`checkIn`: the
+ * reader has read further since the last reply). Otherwise the reader's text
+ * is required.
  */
 export function discussRequest(
 	bookId: string,
 	saved: DiscussMessage[],
-	text: string | null
+	text: string | null,
+	{ checkIn = false }: { checkIn?: boolean } = {}
 ): DiscussRequest {
 	const message = text?.trim() ?? '';
 	if (!message) {
-		if (saved.length) throw new Error('Write something first.');
+		if (saved.length && !checkIn) throw new Error('Write something first.');
 		return { kind: 'discuss', bookId, message: null };
 	}
 	if (message.length > MAX_MESSAGE_LENGTH)
@@ -110,7 +113,11 @@ export function parseDiscussResponse(json: unknown, bookId: string): DiscussResp
 	};
 }
 
-/** Saved messages (reading.discussions.messages), keeping only well-formed ones. */
+/**
+ * Saved messages (reading.discussions.messages), keeping only well-formed
+ * ones. On agent messages, questions, traceId, spoilerLimitPercent (an integer
+ * 0 to 100) and grounded (a boolean) are kept when valid and dropped otherwise.
+ */
 export function parseMessages(raw: unknown): DiscussMessage[] {
 	if (!Array.isArray(raw)) return [];
 	const out: DiscussMessage[] = [];
@@ -122,6 +129,10 @@ export function parseMessages(raw: unknown): DiscussMessage[] {
 		const questions = cleanQuestions(x.questions);
 		if (x.role === 'agent' && questions.length) msg.questions = questions;
 		if (x.role === 'agent' && isStr(x.traceId) && x.traceId) msg.traceId = x.traceId;
+		const pct = x.spoilerLimitPercent;
+		if (x.role === 'agent' && Number.isInteger(pct) && pct! >= 0 && pct! <= 100)
+			msg.spoilerLimitPercent = pct;
+		if (x.role === 'agent' && typeof x.grounded === 'boolean') msg.grounded = x.grounded;
 		out.push(msg);
 	}
 	return out;
@@ -129,7 +140,8 @@ export function parseMessages(raw: unknown): DiscussMessage[] {
 
 /**
  * The saved discussion after one turn: the reader's message (none when the
- * agent opened) and the agent's reply with its questions and trace id. The
+ * agent opened or checked in) and the agent's reply with its questions, trace
+ * id, spoiler limit and grounded flag. The
  * oldest messages drop off past MAX_MESSAGES.
  */
 export function appendTurn(
@@ -143,6 +155,8 @@ export function appendTurn(
 	if (readerText) next.push({ role: 'reader', text: readerText, at });
 	const agent: DiscussMessage = { role: 'agent', text: res.reply, at, traceId: res.traceId };
 	if (res.questions.length) agent.questions = res.questions;
+	agent.spoilerLimitPercent = res.spoilerLimitPercent;
+	agent.grounded = res.grounded;
 	next.push(agent);
 	return next.slice(-MAX_MESSAGES);
 }
@@ -154,6 +168,30 @@ export function appendTurn(
 export function openQuestions(messages: DiscussMessage[]): string[] {
 	const last = messages.at(-1);
 	return last?.role === 'agent' ? (last.questions ?? []) : [];
+}
+
+/** The agent's latest message, if any. */
+export const latestAgentMessage = (messages: DiscussMessage[]): DiscussMessage | undefined =>
+	messages.findLast((m) => m.role === 'agent');
+
+/** 0 not started, 1 reading, 2 whole book. */
+const stage = (percent: number) => (percent <= 0 ? 0 : percent >= 100 ? 2 : 1);
+
+/** How far past the last reply's spoiler limit the reader must be for a check-in. */
+export const CHECK_IN_STEP = 10;
+
+/**
+ * Reopening a saved discussion: should the app ask the agent to check in
+ * (message null)? Only when the agent's latest message saved its spoiler limit
+ * (older saves didn't) and the reader's progress (discussPercent) has moved past
+ * it by a meaningful step: into a new stage (started, or finished) or
+ * CHECK_IN_STEP points or more.
+ */
+export function shouldCheckIn(messages: DiscussMessage[], currentPercent: number): boolean {
+	const limit = latestAgentMessage(messages)?.spoilerLimitPercent;
+	if (typeof limit !== 'number' || !Number.isFinite(currentPercent)) return false;
+	if (currentPercent <= limit) return false;
+	return stage(currentPercent) > stage(limit) || currentPercent - limit >= CHECK_IN_STEP;
 }
 
 /** The last `n` messages (get_discussions across books). */

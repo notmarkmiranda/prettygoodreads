@@ -233,6 +233,25 @@ describe('get_discussions', () => {
 		expect(d).toEqual(ex);
 	});
 
+	it('keeps a valid spoiler limit and grounded flag, dropping invalid values (not the message)', () => {
+		const ex = examples.get_discussions.discussions[0];
+		const agentMsg = ex.messages.find((m) => m.role === 'agent')!;
+		const d = toDiscussion(
+			{
+				book_id: ex.bookId,
+				updated_at: ex.updatedAt,
+				messages: [
+					{ ...agentMsg, spoilerLimitPercent: 150, grounded: 'no' },
+					{ ...agentMsg, spoilerLimitPercent: 12.5, grounded: true }
+				],
+				books: { title: ex.title, author: ex.author }
+			},
+			null
+		);
+		const { spoilerLimitPercent: _s, grounded: _g, ...bare } = agentMsg;
+		expect(d.messages).toEqual([bare, { ...bare, grounded: true }]);
+	});
+
 	it('a failed read is upstream', async () => {
 		const { db } = fakeDb({ app_settings: [APP_ON] }, { discussions: 'secret' });
 		expect(await runTool('get_discussions', db, {})).toEqual({
