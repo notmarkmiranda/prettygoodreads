@@ -2,6 +2,8 @@
 	import Button from '@lostgradient/cinder/button';
 	import Alert from '@lostgradient/cinder/alert';
 	import SearchPlaceholder from './SearchPlaceholder.svelte';
+	import PicksProgress from './PicksProgress.svelte';
+	import { settings } from '#lib/settings.svelte.ts';
 	import {
 		addPick,
 		dismissPicks,
@@ -70,6 +72,13 @@
 		}
 	}
 
+	// The steps that made the set on show (this session only).
+	const stepsForSet = $derived(
+		!!picks.progressSetId &&
+			picks.shown[0]?.set_id === picks.progressSetId &&
+			picks.progress.length > 0
+	);
+
 	const details = (p: SavedPick) =>
 		[p.author, p.total_pages ? `${p.total_pages} pages` : null].filter(Boolean).join(' · ');
 	const visible = $derived(
@@ -96,7 +105,14 @@
 
 		{#if picks.loading}
 			<SearchPlaceholder
+				rows={picks.progress.length ? 1 : 3}
 				label="Finding picks… This takes a minute or two; you can keep using the app."
+			/>
+			<PicksProgress
+				events={picks.progress}
+				reasoning={picks.reasoning}
+				running
+				isAdmin={settings.isAdmin}
 			/>
 		{:else}
 			<ol>
@@ -144,6 +160,15 @@
 					</li>
 				{/each}
 			</ol>
+		{/if}
+
+		{#if stepsForSet && !picks.loading}
+			<PicksProgress
+				events={picks.progress}
+				reasoning={picks.reasoning}
+				running={false}
+				isAdmin={settings.isAdmin}
+			/>
 		{/if}
 
 		{#if picks.shown.length && !picks.loading}

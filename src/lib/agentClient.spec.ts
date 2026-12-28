@@ -8,9 +8,12 @@ import {
 	DISCUSS_UNAVAILABLE,
 	friendlyError,
 	runSawAiOff,
+	streamPicksRun,
+	stubProgress,
 	type AgentClientDeps,
 	type AgentConversation,
-	type AgentRunner
+	type AgentRunner,
+	type StreamPart
 } from './agentClient.ts';
 import type { PicksRequest } from './contracts/agentApi.ts';
 
@@ -26,13 +29,21 @@ const base = (over: Partial<AgentClientDeps> = {}): AgentClientDeps => ({
 	...over
 });
 
-/** A fake SDK client: records what was asked and answers with `result`. */
+/**
+ * A fake SDK client: records what was asked and answers with `result` (a wait,
+ * a join, or a stream of one `values` event).
+ */
 function fakeRunner(result: unknown | (() => unknown)) {
 	let threads = 0;
+	const answer = async () => (typeof result === 'function' ? (result as () => unknown)() : result);
 	const runner = {
 		threads: { create: vi.fn(async () => ({ thread_id: `thread-${++threads}` })) },
 		runs: {
-			wait: vi.fn(async () => (typeof result === 'function' ? (result as () => unknown)() : result))
+			wait: vi.fn(answer),
+			join: vi.fn(answer),
+			stream: vi.fn<AgentRunner['runs']['stream']>(async function* () {
+				yield { event: 'values', data: await answer() };
+			})
 		}
 	} satisfies AgentRunner;
 	const makeRunner = vi.fn(async () => runner);
@@ -91,7 +102,9 @@ describe('agent client: the deployed agent', () => {
 		// The SDK client is built for this deployment with the reader's token (Bearer header).
 		expect(makeRunner).toHaveBeenCalledWith(URL, 'token-123');
 		expect(runner.threads.create).toHaveBeenCalledTimes(1);
-		const [threadId, assistant, payload] = runner.runs.wait.mock.calls[0] as unknown as [
+		// Picks stream the run; nothing waits.
+		expect(runner.runs.wait).not.toHaveBeenCalled();
+		const [threadId, assistant, payload] = runner.runs.stream.mock.calls[0] as unknown as [
 			string,
 			string,
 			Record<string, unknown>
@@ -102,6 +115,8 @@ describe('agent client: the deployed agent', () => {
 		// Nested under auth, never top-level (top-level context leaks into traces).
 		expect(payload.context).toEqual({ auth: { supabase_token: 'token-123' } });
 		expect(payload.signal).toBe(signal);
+		// Steps and the final state; the model's messages only for admins.
+		expect(payload.streamMode).toEqual(['custom', 'values']);
 		const input = payload.input as { messages: { role: string; content: string }[] };
 		expect(input.messages).toHaveLength(1);
 		expect(input.messages[0].role).toBe('user');
@@ -110,15 +125,21 @@ describe('agent client: the deployed agent', () => {
 		expect(JSON.stringify(payload.input)).not.toContain('token-123');
 	});
 
-	it('over HTTP with the real SDK: Bearer header, no API key, thread then wait', async () => {
+	it('over HTTP with the real SDK: Bearer header, no API key, thread then stream', async () => {
 		const { sdkRunner } = await import('./agentClient.ts');
 		const calls: { url: string; init: RequestInit }[] = [];
+		const sse = [
+			['metadata', { run_id: 'run-http' }],
+			['custom', agent.picksProgressCheck],
+			['values', { messages: [], structured_response: agent.picksResponse }]
+		]
+			.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+			.join('');
 		const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
 			calls.push({ url: String(url), init: init ?? {} });
-			const body = String(url).endsWith('/threads')
-				? { thread_id: 'thread-http' }
-				: { messages: [], structured_response: agent.picksResponse };
-			return new Response(JSON.stringify(body), {
+			if (String(url).endsWith('/runs/stream'))
+				return new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+			return new Response(JSON.stringify({ thread_id: 'thread-http' }), {
 				status: 200,
 				headers: { 'Content-Type': 'application/json' }
 			});
@@ -126,10 +147,14 @@ describe('agent client: the deployed agent', () => {
 		const c = createAgentClient(
 			base({ url: URL, makeRunner: sdkRunner(fetch as unknown as typeof globalThis.fetch) })
 		);
-		expect(await c.picks(agent.picksRequest)).toEqual(agent.picksResponse);
+		const steps: unknown[] = [];
+		expect(await c.picks(agent.picksRequest, { onProgress: (e) => steps.push(e) })).toEqual(
+			agent.picksResponse
+		);
+		expect(steps).toEqual([agent.picksProgressCheck]);
 		expect(calls.map((x) => [x.init.method, x.url])).toEqual([
 			['POST', `${URL}/threads`],
-			['POST', `${URL}/threads/thread-http/runs/wait`]
+			['POST', `${URL}/threads/thread-http/runs/stream`]
 		]);
 		for (const { init } of calls) {
 			const headers = new Headers(init.headers);
@@ -138,6 +163,7 @@ describe('agent client: the deployed agent', () => {
 		}
 		const body = JSON.parse(String(calls[1].init.body));
 		expect(body.assistant_id).toBe('goodpages-agent');
+		expect(body.stream_mode).toEqual(['custom', 'values']);
 		expect(body.context).toEqual({ auth: { supabase_token: 'token-123' } });
 		expect(JSON.parse(body.input.messages[0].content)).toEqual(agent.picksRequest);
 	});
@@ -169,7 +195,7 @@ describe('agent client: the deployed agent', () => {
 		expect(conversation.threadId).toBe('thread-3');
 		await c.picks({ ...ask, ask: 'not that one' }, { conversation });
 		expect(runner.threads.create).toHaveBeenCalledTimes(3);
-		const threadsUsed = runner.runs.wait.mock.calls.map((call) => (call as unknown[])[0]);
+		const threadsUsed = runner.runs.stream.mock.calls.map((call) => (call as unknown[])[0]);
 		expect(threadsUsed).toEqual(['thread-1', 'thread-2', 'thread-3', 'thread-3']);
 	});
 
@@ -238,6 +264,190 @@ describe('agent client: the deployed agent', () => {
 				year: 2026
 			})
 		).rejects.toThrow(/unexpected reply/);
+	});
+});
+
+describe('agent client: streamed picks', () => {
+	const done = { messages: [], structured_response: agent.picksResponse };
+	const step = (text: string, at = '2026-12-28T21:00:00Z') => ({
+		type: 'picks_progress',
+		step: 'search',
+		text,
+		at
+	});
+	const payload = {
+		input: { messages: [{ role: 'user' as const, content: '{}' }] },
+		context: { auth: { supabase_token: 'token-123' } }
+	};
+	/** A runner whose stream yields `parts`, then throws `fail` if given. */
+	function streaming(parts: StreamPart[], fail?: unknown, runId?: string) {
+		const { runner, makeRunner } = fakeRunner(done);
+		runner.runs.stream.mockImplementation(async function* (_t, _a, p) {
+			if (runId) p.onRunCreated?.({ run_id: runId });
+			for (const part of parts) yield part;
+			if (fail) throw fail;
+		});
+		return { runner, makeRunner };
+	}
+
+	it('valid custom chunks go to onProgress; the last values chunk is the result', async () => {
+		const { runner, makeRunner } = streaming([
+			{ event: 'metadata', data: { run_id: 'run-1' } },
+			{ event: 'custom', data: step('Searched Open Library: "short"') },
+			{ event: 'custom', data: { type: 'something_else' } },
+			{ event: 'custom|critic:1', data: agent.picksProgressCheck },
+			{ event: 'values', data: { messages: [] } },
+			{ event: 'values', data: done }
+		]);
+		const seen: unknown[] = [];
+		const c = createAgentClient(base({ url: URL, makeRunner }));
+		expect(await c.picks(req, { onProgress: (e) => seen.push(e) })).toEqual(agent.picksResponse);
+		expect(seen).toEqual([step('Searched Open Library: "short"'), agent.picksProgressCheck]);
+		expect(runner.runs.join).not.toHaveBeenCalled();
+		expect(runner.runs.wait).not.toHaveBeenCalled();
+	});
+
+	it('no custom events (an agent without steps): the same result, no progress', async () => {
+		const { makeRunner } = fakeRunner(done);
+		const onProgress = vi.fn();
+		const c = createAgentClient(base({ url: URL, makeRunner }));
+		expect(await c.picks(req, { onProgress })).toEqual(agent.picksResponse);
+		expect(onProgress).not.toHaveBeenCalled();
+	});
+
+	it('admins: messages-tuple too, AI text per message to onReasoning, tool chunks ignored', async () => {
+		const { runner, makeRunner } = streaming([
+			{ event: 'messages', data: [{ type: 'AIMessageChunk', id: 'm1', content: 'Looking ' }, {}] },
+			{ event: 'messages', data: [{ type: 'tool', id: 't1', content: '{"results":[]}' }, {}] },
+			{
+				event: 'messages',
+				data: [
+					{
+						type: 'AIMessageChunk',
+						id: 'm1',
+						content: [
+							{ type: 'text', text: 'for short books.' },
+							{ type: 'tool_use', input: '{}' }
+						]
+					},
+					{}
+				]
+			},
+			{ event: 'values', data: done }
+		]);
+		const reasoning: unknown[] = [];
+		const c = createAgentClient(base({ url: URL, makeRunner }));
+		await c.picks(req, { onReasoning: (r) => reasoning.push(r) });
+		const [, , p] = runner.runs.stream.mock.calls[0];
+		expect(p.streamMode).toEqual(['custom', 'values', 'messages-tuple']);
+		expect(reasoning.at(-1)).toEqual([{ id: 'm1', text: 'Looking for short books.' }]);
+		expect(reasoning).toHaveLength(2);
+	});
+
+	it('a broken stream after the run started joins that run (never a second run)', async () => {
+		const { runner, makeRunner } = streaming(
+			[{ event: 'custom', data: step('Read your library') }],
+			new TypeError('network error'),
+			'run-7'
+		);
+		const seen: unknown[] = [];
+		const c = createAgentClient(base({ url: URL, makeRunner }));
+		expect(await c.picks(req, { onProgress: (e) => seen.push(e) })).toEqual(agent.picksResponse);
+		expect(seen).toHaveLength(1);
+		expect(runner.runs.join).toHaveBeenCalledWith('thread-1', 'run-7', { signal: undefined });
+		expect(runner.runs.wait).not.toHaveBeenCalled();
+	});
+
+	it('a run id from the metadata event, an error event, or no values: join', async () => {
+		for (const parts of [
+			[
+				{ event: 'metadata', data: { run_id: 'run-m' } },
+				{ event: 'error', data: { message: 'boom' } }
+			],
+			[{ event: 'metadata', data: { run_id: 'run-m' } }]
+		]) {
+			const { runner } = streaming(parts);
+			expect(await streamPicksRun(runner, 'thread-x', payload)).toEqual(done);
+			expect(runner.runs.join).toHaveBeenCalledWith('thread-x', 'run-m', { signal: undefined });
+		}
+	});
+
+	it('a refused stream request (an agent that cannot stream) waits instead', async () => {
+		const { runner } = streaming([], Object.assign(new Error('HTTP 422'), { status: 422 }));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(await streamPicksRun(runner, 'thread-x', payload)).toEqual(done);
+		expect(runner.runs.wait).toHaveBeenCalledWith('thread-x', ASSISTANT_ID, payload);
+		warn.mockRestore();
+	});
+
+	it('no fallback for sign-in, rate limits, 5xx or network errors before a run id, or aborts', async () => {
+		for (const fail of [
+			Object.assign(new Error('HTTP 401'), { status: 401 }),
+			Object.assign(new Error('HTTP 429'), { status: 429 }),
+			Object.assign(new Error('HTTP 502'), { status: 502 }),
+			new TypeError('Failed to fetch'),
+			new DOMException('Aborted', 'AbortError')
+		]) {
+			const { runner } = streaming([], fail);
+			await expect(streamPicksRun(runner, 'thread-x', payload)).rejects.toBe(fail);
+			expect(runner.runs.wait).not.toHaveBeenCalled();
+			expect(runner.runs.join).not.toHaveBeenCalled();
+		}
+		// Aborted with a run id: still no join.
+		const ctrl = new AbortController();
+		ctrl.abort();
+		const abort = new DOMException('Aborted', 'AbortError');
+		const { runner } = streaming([], abort, 'run-1');
+		await expect(
+			streamPicksRun(runner, 'thread-x', { ...payload, signal: ctrl.signal })
+		).rejects.toBe(abort);
+		expect(runner.runs.join).not.toHaveBeenCalled();
+	});
+
+	it('a callback that throws does not break the run', async () => {
+		const { runner } = streaming([
+			{ event: 'custom', data: step('Read your library') },
+			{ event: 'values', data: done }
+		]);
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const result = await streamPicksRun(runner, 't', payload, {
+			onProgress: () => {
+				throw new Error('ui bug');
+			}
+		});
+		expect(result).toEqual(done);
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it('AI off seen in the streamed final state still hides picks', async () => {
+		const { makeRunner } = streaming([
+			{
+				event: 'values',
+				data: {
+					messages: [{ type: 'tool', content: AGENT_AI_OFF_TEXT }],
+					structured_response: agent.picksResponse
+				}
+			}
+		]);
+		await expect(
+			createAgentClient(base({ url: URL, makeRunner })).picks(req)
+		).rejects.toBeInstanceOf(AiDisabledError);
+	});
+
+	it('recaps and discuss still wait; nothing streams', async () => {
+		const { runner, makeRunner } = fakeRunner({ structured_response: agent.recapResponse });
+		await createAgentClient(base({ url: URL, makeRunner })).recap({ kind: 'recap', year: 2026 });
+		expect(runner.runs.wait).toHaveBeenCalledTimes(1);
+		expect(runner.runs.stream).not.toHaveBeenCalled();
+	});
+
+	it('stub (dev): sample steps over the delay, ending with done', async () => {
+		const seen: { step: string }[] = [];
+		const c = createAgentClient(base());
+		await c.picks(req, { onProgress: (e) => seen.push(e) });
+		expect(seen.map((e) => e.step)).toEqual(['history', 'search', 'check', 'done']);
+		expect(stubProgress(() => 'x').every((e) => e.at === 'x')).toBe(true);
 	});
 });
 

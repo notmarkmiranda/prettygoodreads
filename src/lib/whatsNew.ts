@@ -19,7 +19,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
 			'Tap Discuss on any book for a book club conversation about it, with a few questions to get started.',
 			"It stays spoiler-free up to where you are, and talks about themes before you've even started.",
 			'Your conversation is saved, so you can pick it up where you left off.',
-			"Pick up where you left off: when you've read further, the book club checks in with new questions."
+			"Pick up where you left off: when you've read further, the book club checks in with new questions.",
+			'Watch picks being found: see what the book club searched and which books it turned down, and why.'
 		]
 	},
 	{
