@@ -12,15 +12,12 @@
  * All parsing and HTML building lives in src/lib/publicBook.ts (unit-tested).
  */
 import {
-	googleQueryFor,
 	googleToPublicBook,
 	parseAuthor,
 	parseBookSlug,
-	parseGoogleSearch,
 	parseGoogleVolume,
 	parseSearch,
 	parseWork,
-	pickGoogleMatch,
 	renderBookPage,
 	renderErrorPage,
 	renderSearchPage,
@@ -30,6 +27,12 @@ import {
 	type ParsedWork,
 	type SearchHit
 } from '../src/lib/publicBook';
+import {
+	findGoogleVolume,
+	GOOGLE_HEADERS,
+	googleBooksUrl,
+	googleSearchParams
+} from '../src/lib/googleMatch';
 
 export const config = { runtime: 'edge' };
 
@@ -39,9 +42,6 @@ const OL_HEADERS = {
 	Accept: 'application/json'
 };
 const OL = 'https://openlibrary.org';
-const GOOGLE = 'https://www.googleapis.com/books/v1';
-// The key is restricted to our website: server requests name the site as referrer.
-const SITE_REFERER = 'https://prettygoodreads.vercel.app/';
 
 const CACHE_OK = 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800';
 // A page built without a description (record blocked, Google out of quota): refresh sooner.
@@ -83,9 +83,7 @@ const ol = (path: string) => getJson(`${OL}${path}`, OL_HEADERS);
 function google(path: string, params: Record<string, string> = {}): Promise<unknown> | null {
 	const key = process.env.PUBLIC_GOOGLE_BOOKS_KEY;
 	if (!key) return null;
-	// country: Google refuses some server requests it can't place in a country.
-	const q = new URLSearchParams({ ...params, country: 'US', key });
-	return getJson(`${GOOGLE}${path}?${q}`, { Referer: SITE_REFERER, Accept: 'application/json' });
+	return getJson(googleBooksUrl(path, params, key), GOOGLE_HEADERS);
 }
 
 /**
@@ -110,23 +108,7 @@ async function findOnGoogle(book: {
 	isbns: string[];
 }): Promise<GoogleVolume | null> {
 	try {
-		const req = google('/volumes', {
-			q: googleQueryFor(book),
-			maxResults: '5',
-			printType: 'books'
-		});
-		if (!req) return null;
-		let match = pickGoogleMatch(parseGoogleSearch(await req), book);
-		// The ISBN missed: one more try by title and author.
-		if (!match && book.isbns.length) {
-			const byTitle = google('/volumes', {
-				q: googleQueryFor({ ...book, isbns: [] }),
-				maxResults: '5',
-				printType: 'books'
-			});
-			if (byTitle) match = pickGoogleMatch(parseGoogleSearch(await byTitle), book);
-		}
-		return match;
+		return await findGoogleVolume(book, (q) => google('/volumes', googleSearchParams(q)));
 	} catch (e) {
 		console.error('public book page: Google Books unavailable', String(e));
 		return null;

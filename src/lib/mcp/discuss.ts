@@ -1,8 +1,9 @@
 /**
  * get_library_book and get_discussions: what Discuss needs. Both read as the
  * reader (owner-only rows), so another reader's book or discussion simply
- * isn't there. Open Library details are best effort: when it is slow or down,
- * those fields are null and the tool still answers.
+ * isn't there. Open Library details are best effort, with Google Books as the
+ * fallback for the description: when they are slow or down, those fields are
+ * null and the tool still answers.
  */
 import type { GetDiscussionsOutput, GetLibraryBookOutput } from '../contracts/mcp.ts';
 import { currentPercent } from '../progress.ts';
@@ -22,6 +23,7 @@ import { check, McpFailure } from './errors.ts';
 import { optInt, type Input } from './input.ts';
 import { MAX_SUBJECTS, workDescription, workId } from './candidates.ts';
 import type { ToolContext } from './context.ts';
+import { withGoogleFallback } from './googleDetails.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -45,7 +47,13 @@ export interface OpenLibraryDetails {
 	firstPublishYear: number | null;
 	description: string | null;
 	subjects: string[];
+	/** ISBN-13s Open Library knows for the work (for the Google Books lookup). */
+	isbns?: string[];
 }
+
+export type BookDetails = Omit<OpenLibraryDetails, 'isbns'> & {
+	descriptionSource: 'openlibrary' | 'googlebooks' | null;
+};
 
 const NO_DETAILS: OpenLibraryDetails = { firstPublishYear: null, description: null, subjects: [] };
 
@@ -71,11 +79,13 @@ export async function openLibraryDetails(
 		}
 		const descId = id ?? (hit ? workId(hit.externalId) : null);
 		const description = descId ? await workDescription(descId, signal).catch(() => null) : null;
+		const isbns = [hit?.isbn, ...(hit?.isbns ?? [])].filter((i): i is string => !!i);
 		return {
 			firstPublishYear: hit?.firstPublishYear ?? null,
 			description,
 			// Cleaned the same way as search_candidates' subjects.
-			subjects: hit ? suggestTags([{ subjects: hit.subjects ?? [] }], [], [], MAX_SUBJECTS) : []
+			subjects: hit ? suggestTags([{ subjects: hit.subjects ?? [] }], [], [], MAX_SUBJECTS) : [],
+			...(isbns.length ? { isbns } : {})
 		};
 	} catch (e) {
 		console.error('mcp: Open Library details failed', String(e));
@@ -83,10 +93,30 @@ export async function openLibraryDetails(
 	}
 }
 
+/**
+ * Open Library's details, with Google Books' description (and categories as
+ * subjects) when Open Library has no description. Matched on Google by the
+ * book's ISBN, then title and author. Never throws.
+ */
+export async function bookDetails(
+	b: Pick<BookRow, 'open_library_id' | 'external_id' | 'isbn' | 'title' | 'author'>,
+	signal?: AbortSignal
+): Promise<BookDetails> {
+	const { isbns: olIsbns = [], ...ol } = await openLibraryDetails(b, signal);
+	const own = b.isbn ? parseIsbn(b.isbn) : null;
+	const isbns = [...new Set([own, ...olIsbns].filter((i): i is string => !!i))];
+	const text = await withGoogleFallback(
+		ol,
+		{ title: b.title, authors: b.author ? [b.author] : [], isbns },
+		signal
+	);
+	return { firstPublishYear: ol.firstPublishYear, ...text };
+}
+
 export function buildLibraryBook(
 	b: BookRow,
 	current: number,
-	details: OpenLibraryDetails
+	details: BookDetails
 ): GetLibraryBookOutput {
 	return {
 		book: {
@@ -117,7 +147,7 @@ export async function getLibraryBook(
 		b.status === 'reading' || b.status === 'abandoned'
 			? loadProgress(ctx.db, { bookIds: [b.id] })
 			: Promise.resolve([]),
-		openLibraryDetails(b, ctx.signal)
+		bookDetails(b, ctx.signal)
 	]);
 	return buildLibraryBook(b, currentPercent(b, days), details);
 }

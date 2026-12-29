@@ -205,7 +205,8 @@ export const mcp = {
 			coverUrl: null,
 			subjects: ['fantasy', 'magic'],
 			inLibrary: false,
-			description: 'Two magicians revive English magic in the age of Napoleon.'
+			description: 'Two magicians revive English magic in the age of Napoleon.',
+			descriptionSource: 'openlibrary'
 		}
 	} satisfies GetBookOutput,
 	get_year_facts: { facts: yearFacts, frozen: true } satisfies GetYearFactsOutput,
@@ -243,6 +244,7 @@ export const mcp = {
 			finishedOn: null,
 			firstPublishYear: 1969,
 			description: 'An envoy visits a planet whose people have no fixed sex.',
+			descriptionSource: 'openlibrary',
 			subjects: ['science fiction', 'gender', 'diplomacy']
 		}
 	} satisfies GetLibraryBookOutput,

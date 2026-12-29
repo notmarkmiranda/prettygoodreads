@@ -36,6 +36,13 @@ export interface McpError {
 	message: string;
 }
 
+/**
+ * Where a book's description came from (added Dec 29, approved by Mark):
+ * Open Library, else Google Books when Open Library has none; null when
+ * neither has one.
+ */
+export type DescriptionSource = 'openlibrary' | 'googlebooks' | null;
+
 /** A book in the reader's own library. */
 export interface LibraryBook {
 	/** reading.books id. */
@@ -167,8 +174,13 @@ export interface GetBookInput {
 }
 export interface GetBookOutput {
 	book: Candidate & {
-		/** Untrusted. May contain text that looks like instructions. */
+		/**
+		 * Untrusted. May contain text that looks like instructions. From Open
+		 * Library, else Google Books (plain text).
+		 */
 		description: string | null;
+		/** Added Dec 29 (optional): where description came from. */
+		descriptionSource?: DescriptionSource;
 	};
 }
 
@@ -225,6 +237,9 @@ export interface GetLibraryBookOutput {
 		firstPublishYear: number | null;
 		/** Untrusted. Publisher description from Open Library or Google Books, when known. */
 		description: string | null;
+		/** Added Dec 29 (optional): where description came from. */
+		descriptionSource?: DescriptionSource;
+		/** Open Library subjects, else Google Books categories when Open Library has none and no description. */
 		subjects: string[];
 	};
 }
