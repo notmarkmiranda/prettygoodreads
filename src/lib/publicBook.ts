@@ -263,6 +263,8 @@ export interface GoogleVolume {
 	description: string;
 	cover: string | null;
 	isbns: string[];
+	/** Google's categories ("Fiction / Thrillers / Suspense"); untrusted. */
+	categories: string[];
 }
 
 /** Google's cover links: https, no page-curl effect, the largest size it offers. */
@@ -297,7 +299,10 @@ export function parseGoogleVolume(json: unknown): GoogleVolume | null {
 		cover: googleCover(i.imageLinks as Record<string, unknown> | undefined),
 		isbns: ids
 			.filter((x) => x.type === 'ISBN_13' && typeof x.identifier === 'string')
-			.map((x) => x.identifier as string)
+			.map((x) => x.identifier as string),
+		categories: Array.isArray(i.categories)
+			? i.categories.filter((c): c is string => typeof c === 'string')
+			: []
 	};
 }
 

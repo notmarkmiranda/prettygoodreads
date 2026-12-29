@@ -1,6 +1,7 @@
 /**
- * search_candidates and get_book: books on Open Library. Every string that
- * comes back from Open Library is untrusted data (the agent is told so in the
+ * search_candidates and get_book: books on Open Library (get_book falls back
+ * to Google Books for a missing description). Every string that comes back
+ * from Open Library or Google is untrusted data (the agent is told so in the
  * tool descriptions); nothing here interprets it.
  */
 import type { Candidate, GetBookOutput, SearchCandidatesOutput } from '../contracts/mcp.ts';
@@ -13,6 +14,7 @@ import { loadBooks, workOf, type BookRow } from './db.ts';
 import { McpFailure } from './errors.ts';
 import { optInt, optString, type Input } from './input.ts';
 import type { ToolContext } from './context.ts';
+import { withGoogleFallback } from './googleDetails.ts';
 
 /** How the reader's library is matched: work, ISBN, or the ratings title+author key. */
 export interface LibraryIndex {
@@ -210,5 +212,16 @@ export async function getBook(ctx: ToolContext, input: Input): Promise<GetBookOu
 		loadBooks(ctx.db),
 		fillPages([hit], ctx.signal, 1)
 	]);
-	return { book: { ...toCandidate(filled, libraryIndex(books)), description } };
+	const candidate = toCandidate(filled, libraryIndex(books));
+	const isbns = [hit.isbn, ...(hit.isbns ?? [])].filter((i): i is string => !!i);
+	const text = await withGoogleFallback(
+		{ description, subjects: candidate.subjects },
+		{
+			title: hit.title,
+			authors: hit.authors.length ? hit.authors : hit.author ? [hit.author] : [],
+			isbns: [...new Set(isbns)]
+		},
+		ctx.signal
+	);
+	return { book: { ...candidate, ...text } };
 }

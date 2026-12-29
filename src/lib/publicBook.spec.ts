@@ -218,7 +218,8 @@ describe('Google Books', () => {
 			description:
 				'Boggis, Bunce and Bean are three of the nastiest farmers you could meet. Mr Fox & family hide.',
 			cover: 'https://books.google.com/books/content?id=zyTCAlFPjgYC&zoom=1',
-			isbns: ['9780142410349']
+			isbns: ['9780142410349'],
+			categories: []
 		});
 		expect(parseGoogleVolume({ id: 'bad', volumeInfo: { title: 'x' } })).toBeNull();
 		expect(parseGoogleSearch({ items: [VOLUME, {}] })).toHaveLength(1);
@@ -418,7 +419,7 @@ describe('meta tags and pages', () => {
 describe('the public route stores nothing', () => {
 	it('imports no Supabase client and reads only the public Google Books key', async () => {
 		const { readFileSync } = await import('node:fs');
-		for (const f of ['api/b.ts', 'src/lib/publicBook.ts']) {
+		for (const f of ['api/b.ts', 'src/lib/publicBook.ts', 'src/lib/googleMatch.ts']) {
 			const src = readFileSync(f, 'utf8');
 			expect(src).not.toMatch(/from\s+['"][^'"]*(supabase|\$env|data\.ts|settings|auth)/i);
 			expect(src).not.toMatch(/import\.meta\.env/);

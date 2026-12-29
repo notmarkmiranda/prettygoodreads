@@ -7,6 +7,6 @@ export interface ToolContext {
 	/** The server's local date (UTC on Vercel). */
 	today: ISODate;
 	app: AppSettings;
-	/** Open Library calls (search_candidates, get_book). */
+	/** Open Library and Google Books calls (search_candidates, get_book, get_library_book). */
 	signal?: AbortSignal;
 }
