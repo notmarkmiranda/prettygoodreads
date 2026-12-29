@@ -38,15 +38,16 @@ export const googleSearchParams = (q: string): Record<string, string> => ({
  */
 export async function findGoogleVolume(
 	book: { title: string; authors: string[]; isbns: string[] },
-	search: (q: string) => Promise<unknown> | null
+	search: (q: string) => Promise<unknown> | null,
+	descriptionMax = 400
 ): Promise<GoogleVolume | null> {
 	const req = search(googleQueryFor(book));
 	if (!req) return null;
-	let match = pickGoogleMatch(parseGoogleSearch(await req), book);
+	let match = pickGoogleMatch(parseGoogleSearch(await req, descriptionMax), book);
 	// The ISBN missed: one more try by title and author.
 	if (!match && book.isbns.length) {
 		const byTitle = search(googleQueryFor({ ...book, isbns: [] }));
-		if (byTitle) match = pickGoogleMatch(parseGoogleSearch(await byTitle), book);
+		if (byTitle) match = pickGoogleMatch(parseGoogleSearch(await byTitle, descriptionMax), book);
 	}
 	return match;
 }

@@ -21,6 +21,12 @@ const GOOGLE_MS = 6000;
 /** At most this many cleaned subjects (same as search_candidates). */
 const MAX_GOOGLE_SUBJECTS = 10;
 
+/**
+ * How much of a description the agent gets (Dec 29): the whole blurb, not the
+ * public page's 400-character teaser (the agent's grounded Discuss mode leans on it).
+ */
+export const AI_DESCRIPTION_MAX = 4000;
+
 export interface GoogleDetails {
 	description: string | null;
 	subjects: string[];
@@ -47,7 +53,7 @@ export async function googleDetails(
 		return res.json();
 	};
 	try {
-		const v = await findGoogleVolume(book, search);
+		const v = await findGoogleVolume(book, search, AI_DESCRIPTION_MAX);
 		if (!v) return null;
 		return {
 			description: v.description || null,

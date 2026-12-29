@@ -173,7 +173,7 @@ export interface ParsedWork {
 }
 
 /** /works/OL…W.json → the fields the page needs. */
-export function parseWork(json: unknown): ParsedWork | null {
+export function parseWork(json: unknown, descriptionMax = 400): ParsedWork | null {
 	if (!json || typeof json !== 'object') return null;
 	const w = json as Record<string, unknown>;
 	const type = (w.type as { key?: string } | undefined)?.key;
@@ -195,7 +195,7 @@ export function parseWork(json: unknown): ParsedWork | null {
 		.filter((k): k is string => typeof k === 'string' && /^\/authors\/OL\d+A$/.test(k));
 	return {
 		title: w.title.trim(),
-		description: cleanDescription(w.description),
+		description: cleanDescription(w.description, descriptionMax),
 		coverId,
 		authorKeys: [...new Set(authorKeys)],
 		firstPublishYear: yearIn(w.first_publish_date),
@@ -280,7 +280,7 @@ function googleCover(links: Record<string, unknown> | undefined): string | null 
 }
 
 /** A Google Books volume (from /volumes/<id> or a search item) → what the page needs. */
-export function parseGoogleVolume(json: unknown): GoogleVolume | null {
+export function parseGoogleVolume(json: unknown, descriptionMax = 400): GoogleVolume | null {
 	const v = json as { id?: unknown; volumeInfo?: Record<string, unknown> } | null;
 	const i = v?.volumeInfo;
 	if (!v || typeof v.id !== 'string' || !GOOGLE_ID.test(v.id) || !i) return null;
@@ -295,7 +295,7 @@ export function parseGoogleVolume(json: unknown): GoogleVolume | null {
 			? i.authors.filter((a): a is string => typeof a === 'string')
 			: [],
 		year: yearIn(i.publishedDate),
-		description: cleanDescription(i.description),
+		description: cleanDescription(i.description, descriptionMax),
 		cover: googleCover(i.imageLinks as Record<string, unknown> | undefined),
 		isbns: ids
 			.filter((x) => x.type === 'ISBN_13' && typeof x.identifier === 'string')
@@ -307,10 +307,10 @@ export function parseGoogleVolume(json: unknown): GoogleVolume | null {
 }
 
 /** volumes?q=… → its volumes. */
-export function parseGoogleSearch(json: unknown): GoogleVolume[] {
+export function parseGoogleSearch(json: unknown, descriptionMax = 400): GoogleVolume[] {
 	const items = (json as { items?: unknown } | null)?.items;
 	return Array.isArray(items)
-		? items.map(parseGoogleVolume).filter((v): v is GoogleVolume => !!v)
+		? items.map((v) => parseGoogleVolume(v, descriptionMax)).filter((v): v is GoogleVolume => !!v)
 		: [];
 }
 

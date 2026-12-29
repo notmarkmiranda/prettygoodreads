@@ -251,3 +251,14 @@ describe('withGoogleFallback and googleDetails', () => {
 		expect(s.calls).toEqual([]);
 	});
 });
+
+describe('description length for the agent', () => {
+	it('gives the agent the whole blurb while the public page keeps its teaser', async () => {
+		const { parseWork } = await import('../publicBook.ts');
+		const { AI_DESCRIPTION_MAX } = await import('./googleDetails.ts');
+		const long = 'A sentence about the book. '.repeat(60); // ~1,600 characters
+		const work = { title: 'Golden Son', description: long };
+		expect(parseWork(work)!.description.length).toBeLessThanOrEqual(400);
+		expect(parseWork(work, AI_DESCRIPTION_MAX)!.description.length).toBeGreaterThan(1500);
+	});
+});
