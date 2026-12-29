@@ -14,7 +14,7 @@ import { loadBooks, workOf, type BookRow } from './db.ts';
 import { McpFailure } from './errors.ts';
 import { optInt, optString, type Input } from './input.ts';
 import type { ToolContext } from './context.ts';
-import { withGoogleFallback } from './googleDetails.ts';
+import { AI_DESCRIPTION_MAX, withGoogleFallback } from './googleDetails.ts';
 
 /** How the reader's library is matched: work, ISBN, or the ratings title+author key. */
 export interface LibraryIndex {
@@ -126,7 +126,7 @@ export async function workDescription(id: string, signal?: AbortSignal): Promise
 		} | null;
 		record = r?.status === 'ok' ? r.result : null;
 	}
-	return parseWork(record)?.description || null;
+	return parseWork(record, AI_DESCRIPTION_MAX)?.description || null;
 }
 
 // --- Page counts from other editions -------------------------------------------
