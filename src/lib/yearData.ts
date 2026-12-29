@@ -9,7 +9,14 @@ import { loadSettings, settings } from './settings.svelte.ts';
 import { getYearRecap, listBooks, listProgress, type SavedRecap } from './data.ts';
 import { localToday, type ISODate } from './progress.ts';
 import type { YearFacts } from './contracts/yearFacts.ts';
-import { buildYearFacts, recapCutoff, savedFacts, type YearBook } from './yearInPages.ts';
+import {
+	buildYearFacts,
+	finishedSinceRecap,
+	recapCutoff,
+	savedFacts,
+	type SinceRecap,
+	type YearBook
+} from './yearInPages.ts';
 
 /** The admin's recap cutoff (month, day); the defaults if it can't be read. */
 async function cutoffSetting(): Promise<{ month: number; day: number }> {
@@ -36,6 +43,8 @@ export interface LoadedYear {
 	recap: SavedRecap | null;
 	/** The admin's cutoff date for this year (the current year only). */
 	cutoff: ISODate | null;
+	/** Current year after the cutoff: books finished since (shown live, never frozen or shared). */
+	sinceRecap: SinceRecap | null;
 }
 
 /** The admin's cutoff date for a year, whether or not it has passed. */
@@ -58,7 +67,14 @@ export async function loadYear(
 	const recap = await getYearRecap(year);
 	const full = current ? recapCutoff(year, `${year}-12-31`, setting?.month, setting?.day) : null;
 	const saved = savedFacts(recap, year);
-	if (saved) return { facts: saved, source: 'saved', soFar: false, recap, cutoff: full };
+	if (saved) {
+		// Only the current year past its cutoff needs the books for the live line.
+		const since =
+			current && full && today > full
+				? finishedSinceRecap(await listBooks(), year, saved.cutoff, today)
+				: null;
+		return { facts: saved, source: 'saved', soFar: false, recap, cutoff: full, sinceRecap: since };
+	}
 
 	const [books, days] = await Promise.all([listBooks(), listProgress(), loadSettings()]);
 	const facts = buildYearFacts(
@@ -78,6 +94,7 @@ export async function loadYear(
 		source: 'computed',
 		soFar: current && !!full && today <= full,
 		recap,
-		cutoff: full
+		cutoff: full,
+		sinceRecap: finishedSinceRecap(books, year, full, today)
 	};
 }

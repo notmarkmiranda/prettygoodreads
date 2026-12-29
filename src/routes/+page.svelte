@@ -8,7 +8,7 @@
 	import HomeChallenges from '#lib/components/HomeChallenges.svelte';
 	import PicksBox from '#lib/components/PicksBox.svelte';
 	import YearReadyBanner from '#lib/components/YearReadyBanner.svelte';
-	import { bannerYear } from '#lib/yearInPages.ts';
+	import { bannerYear, finishedSinceRecap, recapCutoff, sinceRecapText } from '#lib/yearInPages.ts';
 	import { recapBannerReady } from '#lib/recap.ts';
 	import { ensureRecap, recapState } from '#lib/recapFlow.svelte.ts';
 	import { agentClient } from '#lib/agent.ts';
@@ -116,6 +116,18 @@
 					b.finished_on?.startsWith(`${recapYear}-`)
 			)
 	);
+	// "Since your recap: 2 more books finished", current year after the cutoff.
+	const recapSince = $derived.by(() => {
+		if (!recapYear || !books) return null;
+		const cutoff = recapCutoff(
+			recapYear,
+			`${recapYear}-12-31`,
+			appSettings.recap_cutoff_month,
+			appSettings.recap_cutoff_day
+		);
+		const s = finishedSinceRecap(books, recapYear, cutoff, localToday());
+		return s ? sinceRecapText(s).line : null;
+	});
 	const recapKey = (y: number) => `year-banner-hidden-${y}`;
 	let recapDismissed = $state(false);
 	$effect(() => {
@@ -171,7 +183,7 @@
 	{/if}
 
 	{#if recapYear && recapHasReading && recapReady && !recapDismissed}
-		<YearReadyBanner year={recapYear} ondismiss={dismissRecap} />
+		<YearReadyBanner year={recapYear} since={recapSince} ondismiss={dismissRecap} />
 	{/if}
 
 	<HomeChallenges {books} />

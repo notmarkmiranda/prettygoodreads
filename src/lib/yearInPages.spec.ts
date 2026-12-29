@@ -14,6 +14,8 @@ import {
 	readerTypeId,
 	recapCutoff,
 	savedFacts,
+	finishedSinceRecap,
+	sinceRecapText,
 	type YearBook,
 	type YearDay,
 	type YearInput
@@ -568,5 +570,68 @@ describe('bannerYear', () => {
 		expect(bannerYear('2026-12-10', 12, 10)).toBe(2026);
 		expect(bannerYear('2026-11-30', 11, 31)).toBe(2026);
 		expect(bannerYear('2026-06-01')).toBeNull();
+	});
+});
+
+describe('finishedSinceRecap', () => {
+	const today = '2026-12-29';
+	const cutoff = '2026-12-22';
+
+	it('counts books finished after the cutoff, newest first', () => {
+		const books = [
+			book({ title: 'A', finished_on: '2026-12-23' }),
+			book({ title: 'B', finished_on: '2026-12-28' }),
+			book({ title: 'Before', finished_on: '2026-12-10' })
+		];
+		expect(finishedSinceRecap(books, 2026, cutoff, today)).toEqual({
+			count: 2,
+			titles: ['B', 'A']
+		});
+	});
+
+	it('leaves out the cutoff day itself and counts Dec 31', () => {
+		const books = [
+			book({ title: 'On cutoff', finished_on: '2026-12-22' }),
+			book({ title: 'Last day', finished_on: '2026-12-31' }),
+			book({ title: 'Next year', finished_on: '2027-01-01' })
+		];
+		expect(finishedSinceRecap(books, 2026, cutoff, '2026-12-31')).toEqual({
+			count: 1,
+			titles: ['Last day']
+		});
+	});
+
+	it('skips estimated dates, unfinished books and other years', () => {
+		const books = [
+			book({ finished_on: '2026-12-24', finished_on_estimated: true }),
+			book({ status: 'reading', finished_on: null }),
+			book({ status: 'abandoned', finished_on: '2026-12-24' }),
+			book({ finished_on: '2025-12-24' })
+		];
+		expect(finishedSinceRecap(books, 2026, cutoff, today)).toBeNull();
+	});
+
+	it('is null with nothing after the cutoff', () => {
+		expect(
+			finishedSinceRecap([book({ finished_on: '2026-12-01' })], 2026, cutoff, today)
+		).toBeNull();
+	});
+
+	it('is null for other years and before the cutoff has passed', () => {
+		const books = [book({ finished_on: '2025-12-28' }), book({ finished_on: '2026-12-23' })];
+		expect(finishedSinceRecap(books, 2025, '2025-12-22', today)).toBeNull();
+		expect(finishedSinceRecap(books, 2026, cutoff, '2026-12-22')).toBeNull();
+		expect(finishedSinceRecap(books, 2026, null, today)).toBeNull();
+	});
+
+	it('says one book or several, with at most 3 titles', () => {
+		expect(sinceRecapText({ count: 1, titles: ['A'] })).toEqual({
+			line: 'Since your recap: 1 more book finished',
+			titles: 'A'
+		});
+		expect(sinceRecapText({ count: 5, titles: ['A', 'B', 'C', 'D', 'E'] })).toEqual({
+			line: 'Since your recap: 5 more books finished',
+			titles: 'A, B, C and 2 more'
+		});
 	});
 });
