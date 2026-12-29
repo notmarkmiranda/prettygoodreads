@@ -381,3 +381,47 @@ export function bannerYear(today: ISODate, cutoffMonth = 12, cutoffDay = 22): nu
 	if (today.slice(5, 7) === '01') return year - 1;
 	return null;
 }
+
+/** Books finished after a year's recap cutoff, newest first (not part of the frozen facts). */
+export interface SinceRecap {
+	count: number;
+	titles: string[];
+}
+
+/**
+ * Books finished after the recap cutoff and by Dec 31 of the same year, so the
+ * frozen recap still feels live ("Since your recap: 2 more books finished").
+ * Only for the current year once its cutoff has passed; estimated finish dates
+ * are left out, as in the recap. Null when there's nothing to say.
+ */
+export function finishedSinceRecap(
+	books: Pick<YearBook, 'title' | 'status' | 'finished_on' | 'finished_on_estimated'>[],
+	year: number,
+	cutoff: ISODate | null,
+	today: ISODate
+): SinceRecap | null {
+	if (!cutoff || year !== Number(today.slice(0, 4)) || today <= cutoff) return null;
+	const end = `${year}-12-31`;
+	const after = books
+		.filter(
+			(b) =>
+				b.status === 'finished' &&
+				!b.finished_on_estimated &&
+				!!b.finished_on &&
+				b.finished_on > cutoff &&
+				b.finished_on <= end
+		)
+		.sort((a, b) =>
+			a.finished_on! < b.finished_on! ? 1 : a.finished_on! > b.finished_on! ? -1 : 0
+		);
+	if (!after.length) return null;
+	return { count: after.length, titles: after.map((b) => b.title) };
+}
+
+/** The line and a muted list of titles (at most 3, then "and N more"). */
+export function sinceRecapText(s: SinceRecap): { line: string; titles: string } {
+	const line = `Since your recap: ${s.count} more ${s.count === 1 ? 'book' : 'books'} finished`;
+	const shown = s.titles.slice(0, 3);
+	const rest = s.titles.length - shown.length;
+	return { line, titles: shown.join(', ') + (rest > 0 ? ` and ${rest} more` : '') };
+}

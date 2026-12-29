@@ -1,12 +1,22 @@
 <script lang="ts">
 	// "Your 2026 in Pages is ready": a link to the year's recap, for Home.
-	let { year, ondismiss }: { year: number; ondismiss?: () => void } = $props();
+	let {
+		year,
+		since = null,
+		ondismiss
+	}: {
+		year: number;
+		/** "Since your recap: 2 more books finished", if any. */
+		since?: string | null;
+		ondismiss?: () => void;
+	} = $props();
 </script>
 
 <div class="year-ready" role="status">
 	<a href={`/year/${year}`}>
 		<span class="title">Your {year} in Pages is ready</span>
 		<span class="sub">Your reading year, one card at a time →</span>
+		{#if since}<span class="sub">{since}</span>{/if}
 	</a>
 	{#if ondismiss}
 		<button type="button" class="dismiss" aria-label="Hide" onclick={ondismiss}>×</button>

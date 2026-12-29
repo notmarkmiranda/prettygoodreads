@@ -10,6 +10,7 @@
 	import YearCard from '#lib/components/YearCard.svelte';
 	import { loadYear, type LoadedYear } from '#lib/yearData.ts';
 	import { yearCards } from '#lib/yearCards.ts';
+	import { sinceRecapText } from '#lib/yearInPages.ts';
 	import { cardToPng, fetchCovers, shareFileName, shareOrDownload } from '#lib/yearShare.ts';
 	import { viewAs } from '#lib/viewAs.svelte.ts';
 	import { appSettings, loadAppSettings } from '#lib/appSettings.svelte.ts';
@@ -81,6 +82,9 @@
 		return mode === 'ai' ? applyRecapCopy(t, aiCopy) : t;
 	});
 	const card = $derived(cards[index]);
+	// Books finished after the cutoff: a live line under the frozen recap,
+	// outside the card so it's never in a shared picture.
+	const since = $derived(loaded?.sinceRecap ? sinceRecapText(loaded.sinceRecap) : null);
 
 	// 😀 / ☹️ per card and share counts, on your own saved recap only (the
 	// feedback table hangs off it). Stored for the agent's feedback reports.
@@ -206,6 +210,9 @@
 					? `${year} hasn’t started yet.`
 					: `Nothing finished or logged in ${year}${loaded.soFar ? ' yet' : ''}.`}
 			</p>
+			{#if since}
+				<p class="muted">{since.line}: {since.titles}</p>
+			{/if}
 			<Button variant="secondary" label="Close" onclick={close} />
 		</div>
 	{:else}
@@ -253,6 +260,12 @@
 			{#if shareError}
 				<div class="share-error" data-no-export><Alert variant="danger">{shareError}</Alert></div>
 			{/if}
+			{#if since}
+				<div class="since" data-no-export>
+					<span class="since-line">{since.line}</span>
+					<span class="since-titles">{since.titles}</span>
+				</div>
+			{/if}
 			<p class="sr-only">Use the left and right arrow keys to move between cards.</p>
 		</div>
 	{/if}
@@ -290,7 +303,7 @@
 		max-width: 30rem;
 		max-height: 56rem;
 		display: grid;
-		grid-template-rows: 1fr;
+		grid-template-rows: 1fr auto;
 	}
 	@media (min-width: 48rem) {
 		.frame {
@@ -339,6 +352,22 @@
 		cursor: pointer;
 		user-select: none;
 		touch-action: pan-y;
+	}
+	.since {
+		display: grid;
+		gap: 0.1rem;
+		padding: 0.6rem 1.75rem 0.75rem;
+		border-top: 1px solid var(--cinder-border-muted);
+		font-size: 0.85rem;
+	}
+	.since-line {
+		font-weight: 700;
+	}
+	.since-titles {
+		color: var(--cinder-text-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.share-error {
 		position: absolute;
