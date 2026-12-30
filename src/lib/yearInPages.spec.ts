@@ -585,7 +585,8 @@ describe('finishedSinceRecap', () => {
 		];
 		expect(finishedSinceRecap(books, 2026, cutoff, today)).toEqual({
 			count: 2,
-			titles: ['B', 'A']
+			titles: ['B', 'A'],
+			past: false
 		});
 	});
 
@@ -597,7 +598,8 @@ describe('finishedSinceRecap', () => {
 		];
 		expect(finishedSinceRecap(books, 2026, cutoff, '2026-12-31')).toEqual({
 			count: 1,
-			titles: ['Last day']
+			titles: ['Last day'],
+			past: false
 		});
 	});
 
@@ -617,11 +619,21 @@ describe('finishedSinceRecap', () => {
 		).toBeNull();
 	});
 
-	it('is null for other years and before the cutoff has passed', () => {
+	it('is null for future years and before the cutoff has passed', () => {
 		const books = [book({ finished_on: '2025-12-28' }), book({ finished_on: '2026-12-23' })];
-		expect(finishedSinceRecap(books, 2025, '2025-12-22', today)).toBeNull();
+		expect(finishedSinceRecap(books, 2027, '2027-12-22', today)).toBeNull();
 		expect(finishedSinceRecap(books, 2026, cutoff, '2026-12-22')).toBeNull();
 		expect(finishedSinceRecap(books, 2026, null, today)).toBeNull();
+	});
+
+	it('keeps past years for good, as "After your recap" (Mark, Dec 30)', () => {
+		const books = [
+			book({ title: 'Late', finished_on: '2025-12-28' }),
+			book({ title: 'Next year', finished_on: '2026-01-02' })
+		];
+		const past = finishedSinceRecap(books, 2025, '2025-12-22', '2026-03-01');
+		expect(past).toEqual({ count: 1, titles: ['Late'], past: true });
+		expect(sinceRecapText(past!).line).toBe('After your recap: 1 more book finished');
 	});
 
 	it('says one book or several, with at most 3 titles', () => {

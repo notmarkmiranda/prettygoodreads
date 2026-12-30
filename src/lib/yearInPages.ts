@@ -386,13 +386,16 @@ export function bannerYear(today: ISODate, cutoffMonth = 12, cutoffDay = 22): nu
 export interface SinceRecap {
 	count: number;
 	titles: string[];
+	/** The year is over: "After your recap" instead of "Since your recap". */
+	past?: boolean;
 }
 
 /**
  * Books finished after the recap cutoff and by Dec 31 of the same year, so the
  * frozen recap still feels live ("Since your recap: 2 more books finished").
- * Only for the current year once its cutoff has passed; estimated finish dates
- * are left out, as in the recap. Null when there's nothing to say.
+ * For the current year once its cutoff has passed, and for past years for good
+ * (Mark, Dec 30: the year's page always accounts for the whole year). Estimated
+ * finish dates are left out, as in the recap. Null when there's nothing to say.
  */
 export function finishedSinceRecap(
 	books: Pick<YearBook, 'title' | 'status' | 'finished_on' | 'finished_on_estimated'>[],
@@ -400,7 +403,8 @@ export function finishedSinceRecap(
 	cutoff: ISODate | null,
 	today: ISODate
 ): SinceRecap | null {
-	if (!cutoff || year !== Number(today.slice(0, 4)) || today <= cutoff) return null;
+	const thisYear = Number(today.slice(0, 4));
+	if (!cutoff || year > thisYear || (year === thisYear && today <= cutoff)) return null;
 	const end = `${year}-12-31`;
 	const after = books
 		.filter(
@@ -415,12 +419,13 @@ export function finishedSinceRecap(
 			a.finished_on! < b.finished_on! ? 1 : a.finished_on! > b.finished_on! ? -1 : 0
 		);
 	if (!after.length) return null;
-	return { count: after.length, titles: after.map((b) => b.title) };
+	return { count: after.length, titles: after.map((b) => b.title), past: year < thisYear };
 }
 
 /** The line and a muted list of titles (at most 3, then "and N more"). */
 export function sinceRecapText(s: SinceRecap): { line: string; titles: string } {
-	const line = `Since your recap: ${s.count} more ${s.count === 1 ? 'book' : 'books'} finished`;
+	const books = `${s.count} more ${s.count === 1 ? 'book' : 'books'} finished`;
+	const line = s.past ? `After your recap: ${books}` : `Since your recap: ${books}`;
 	const shown = s.titles.slice(0, 3);
 	const rest = s.titles.length - shown.length;
 	return { line, titles: shown.join(', ') + (rest > 0 ? ` and ${rest} more` : '') };

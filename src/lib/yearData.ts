@@ -68,9 +68,10 @@ export async function loadYear(
 	const full = current ? recapCutoff(year, `${year}-12-31`, setting?.month, setting?.day) : null;
 	const saved = savedFacts(recap, year);
 	if (saved) {
-		// Only the current year past its cutoff needs the books for the live line.
+		// The current year past its cutoff, and past years for good, list the books
+		// finished after the recap (Mark, Dec 30).
 		const since =
-			current && full && today > full
+			!current || (full && today > full)
 				? finishedSinceRecap(await listBooks(), year, saved.cutoff, today)
 				: null;
 		return { facts: saved, source: 'saved', soFar: false, recap, cutoff: full, sinceRecap: since };
