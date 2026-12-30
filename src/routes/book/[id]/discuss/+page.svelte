@@ -14,6 +14,7 @@
 		discussAvailable,
 		discussions,
 		openDiscussion,
+		reactToMessage,
 		sendMessage
 	} from '#lib/discussFlow.svelte.ts';
 	import {
@@ -112,6 +113,28 @@
 						<ul class="past-questions">
 							{#each m.questions as q (q)}<li>{q}</li>{/each}
 						</ul>
+					{/if}
+					{#if m.role === 'agent'}
+						<div class="reactions">
+							<button
+								type="button"
+								class={['react', m.reaction === 'up' && 'chosen']}
+								aria-label="Good reply"
+								aria-pressed={m.reaction === 'up'}
+								onclick={() => reactToMessage(id, i, 'up')}
+							>
+								👍
+							</button>
+							<button
+								type="button"
+								class={['react', m.reaction === 'down' && 'chosen']}
+								aria-label="Not helpful"
+								aria-pressed={m.reaction === 'down'}
+								onclick={() => reactToMessage(id, i, 'down')}
+							>
+								👎
+							</button>
+						</div>
 					{/if}
 				</li>
 			{/each}
@@ -253,6 +276,30 @@
 	.past-questions {
 		margin: 0.4rem 0 0;
 		padding-left: 1.1rem;
+	}
+	.reactions {
+		display: flex;
+		gap: 0.25rem;
+		margin-top: 0.35rem;
+	}
+	.react {
+		font: inherit;
+		font-size: var(--cinder-text-sm);
+		line-height: 1;
+		padding: 0.3rem 0.45rem;
+		border: 1px solid transparent;
+		border-radius: 0.5rem;
+		background: none;
+		cursor: pointer;
+		opacity: 0.55;
+	}
+	.react:hover {
+		opacity: 0.9;
+	}
+	.react.chosen {
+		opacity: 1;
+		border-color: var(--cinder-border-muted);
+		background: var(--cinder-surface-accent, rgba(80, 120, 255, 0.12));
 	}
 	.thinking {
 		display: flex;

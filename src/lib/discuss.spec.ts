@@ -12,8 +12,10 @@ import {
 	openQuestions,
 	parseDiscussResponse,
 	parseMessages,
+	setReaction,
 	shouldCheckIn,
-	spoilerLabel
+	spoilerLabel,
+	toggleReaction
 } from './discuss.ts';
 
 const BOOK = agent.discussRequest.bookId;
@@ -255,5 +257,61 @@ describe('shouldCheckIn', () => {
 		expect(shouldCheckIn([{ role: 'reader', text: 'Hm', at }], 90)).toBe(false);
 		expect(shouldCheckIn([], 90)).toBe(false);
 		expect(shouldCheckIn([agentAt(0)], Number.NaN)).toBe(false);
+	});
+});
+
+describe('reactions', () => {
+	const msgs: DiscussMessage[] = [
+		{ role: 'agent', text: 'Hi', at, traceId: 't1' },
+		{ role: 'reader', text: 'Hey', at },
+		{ role: 'agent', text: 'More', at, traceId: 't2', reaction: 'down' }
+	];
+
+	it('toggleReaction sets the tapped one, or clears it when tapped again', () => {
+		expect(toggleReaction(undefined, 'up')).toBe('up');
+		expect(toggleReaction('down', 'up')).toBe('up');
+		expect(toggleReaction('up', 'up')).toBeNull();
+		expect(toggleReaction('down', 'down')).toBeNull();
+	});
+
+	it('setReaction sets, changes and clears one agent message, in a new list', () => {
+		const up = setReaction(msgs, 0, 'up');
+		expect(up).not.toBe(msgs);
+		expect(up[0]).toEqual({ role: 'agent', text: 'Hi', at, traceId: 't1', reaction: 'up' });
+		expect(up.slice(1)).toEqual(msgs.slice(1));
+		expect(msgs[0].reaction).toBeUndefined();
+		expect(setReaction(msgs, 2, 'up')[2].reaction).toBe('up');
+		const cleared = setReaction(msgs, 2, null);
+		expect(cleared[2]).toEqual({ role: 'agent', text: 'More', at, traceId: 't2' });
+		expect('reaction' in cleared[2]).toBe(false);
+	});
+
+	it('setReaction leaves reader messages and bad indexes alone', () => {
+		expect(setReaction(msgs, 1, 'up')).toBe(msgs);
+		expect(setReaction(msgs, 9, 'up')).toBe(msgs);
+		expect(setReaction(msgs, -1, 'up')).toBe(msgs);
+	});
+
+	it('parseMessages keeps valid reactions on agent messages only', () => {
+		expect(
+			parseMessages([
+				{ role: 'agent', text: 'A', at, reaction: 'up' },
+				{ role: 'agent', text: 'B', at, reaction: 'down' },
+				{ role: 'agent', text: 'C', at, reaction: 'meh' },
+				{ role: 'agent', text: 'D', at, reaction: 1 },
+				{ role: 'reader', text: 'E', at, reaction: 'up' }
+			])
+		).toEqual([
+			{ role: 'agent', text: 'A', at, reaction: 'up' },
+			{ role: 'agent', text: 'B', at, reaction: 'down' },
+			{ role: 'agent', text: 'C', at },
+			{ role: 'agent', text: 'D', at },
+			{ role: 'reader', text: 'E', at }
+		]);
+	});
+
+	it('a reaction survives a save and reload (parseMessages of what was saved)', () => {
+		const saved = setReaction(msgs, 0, 'up');
+		expect(parseMessages(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
 	});
 });

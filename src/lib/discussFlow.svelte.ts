@@ -5,11 +5,18 @@
  * data.ts; the agent call in agent.ts. Nothing here runs while the admin AI
  * switch is off or during View as.
  */
-import type { DiscussMessage } from './contracts/agentApi.ts';
+import type { DiscussMessage, DiscussReaction } from './contracts/agentApi.ts';
 import { agentClient, AiDisabledError } from './agent.ts';
 import { appSettings, loadAppSettings } from './appSettings.svelte.ts';
 import { getDiscussion, saveDiscussion } from './data.ts';
-import { appendTurn, discussRequest, latestAgentMessage, shouldCheckIn } from './discuss.ts';
+import {
+	appendTurn,
+	discussRequest,
+	latestAgentMessage,
+	setReaction,
+	shouldCheckIn,
+	toggleReaction
+} from './discuss.ts';
 import { viewing } from './viewAs.svelte.ts';
 
 export interface DiscussState {
@@ -34,6 +41,22 @@ export const discussions = $state<Record<string, DiscussState>>({});
 /** AI on, an agent to ask, and not viewing someone's library. Call after loadAppSettings(). */
 export const discussAvailable = (): boolean =>
 	appSettings.ai_enabled && agentClient.available && !viewing();
+
+/** Each book's latest save, so saves run one after another (not reactive). */
+const saving: Record<string, Promise<unknown>> = {};
+
+/**
+ * Save the book's conversation as it is when this save's turn comes, after any
+ * save already running, so a slower earlier save can't overwrite a newer one
+ * (a reply and a reaction saved close together).
+ */
+function queueSave(bookId: string): Promise<void> {
+	const run = (saving[bookId] ?? Promise.resolve())
+		.catch(() => {})
+		.then(() => saveDiscussion(bookId, $state.snapshot(stateFor(bookId).messages)));
+	saving[bookId] = run;
+	return run;
+}
 
 function stateFor(bookId: string): DiscussState {
 	discussions[bookId] ??= {
@@ -105,7 +128,7 @@ export async function sendMessage(
 		s.spoilerLimit = res.spoilerLimitPercent;
 		s.grounded = res.grounded;
 		try {
-			await saveDiscussion(bookId, next);
+			await queueSave(bookId);
 		} catch (e) {
 			s.error = `Couldn't save this conversation: ${(e as Error).message}`;
 		}
@@ -120,5 +143,34 @@ export async function sendMessage(
 	} finally {
 		s.thinking = false;
 		s.pending = null;
+	}
+}
+
+/**
+ * 👍 or 👎 on the agent message at `index` (tap the chosen one again to clear
+ * it). Shown at once and saved with the conversation; if saving fails, that
+ * message's reaction goes back to what it was and a small error shows. Never
+ * waits on, or blocks, a turn in progress.
+ */
+export async function reactToMessage(
+	bookId: string,
+	index: number,
+	tapped: DiscussReaction
+): Promise<void> {
+	if (viewing()) return;
+	const s = stateFor(bookId);
+	const m = s.messages[index];
+	if (!m || m.role !== 'agent') return;
+	const before = m.reaction ?? null;
+	s.messages = setReaction(s.messages, index, toggleReaction(m.reaction, tapped));
+	try {
+		await queueSave(bookId);
+	} catch (e) {
+		// Find the message again: a reply may have arrived (and old ones dropped off) meanwhile.
+		const j = s.messages.findIndex(
+			(x) => x.role === 'agent' && x.at === m.at && x.traceId === m.traceId && x.text === m.text
+		);
+		if (j >= 0) s.messages = setReaction(s.messages, j, before);
+		s.error = `Couldn't save your reaction: ${(e as Error).message}`;
 	}
 }

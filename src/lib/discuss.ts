@@ -9,6 +9,7 @@
 import type {
 	BookKnowledge,
 	DiscussMessage,
+	DiscussReaction,
 	DiscussRequest,
 	DiscussResponse
 } from './contracts/agentApi.ts';
@@ -113,10 +114,13 @@ export function parseDiscussResponse(json: unknown, bookId: string): DiscussResp
 	};
 }
 
+const isReaction = (v: unknown): v is DiscussReaction => v === 'up' || v === 'down';
+
 /**
  * Saved messages (reading.discussions.messages), keeping only well-formed
  * ones. On agent messages, questions, traceId, spoilerLimitPercent (an integer
- * 0 to 100) and grounded (a boolean) are kept when valid and dropped otherwise.
+ * 0 to 100), grounded (a boolean) and reaction ('up' or 'down') are kept when
+ * valid and dropped otherwise. Reader messages keep none of them.
  */
 export function parseMessages(raw: unknown): DiscussMessage[] {
 	if (!Array.isArray(raw)) return [];
@@ -133,6 +137,7 @@ export function parseMessages(raw: unknown): DiscussMessage[] {
 		if (x.role === 'agent' && Number.isInteger(pct) && pct! >= 0 && pct! <= 100)
 			msg.spoilerLimitPercent = pct;
 		if (x.role === 'agent' && typeof x.grounded === 'boolean') msg.grounded = x.grounded;
+		if (x.role === 'agent' && isReaction(x.reaction)) msg.reaction = x.reaction;
 		out.push(msg);
 	}
 	return out;
@@ -197,3 +202,27 @@ export function shouldCheckIn(messages: DiscussMessage[], currentPercent: number
 /** The last `n` messages (get_discussions across books). */
 export const lastMessages = (messages: DiscussMessage[], n = RECENT_MESSAGES) =>
 	n > 0 ? messages.slice(-n) : [];
+
+/** Tapping 👍 or 👎: the tapped reaction, or none when it was already chosen (tap again clears). */
+export const toggleReaction = (
+	current: DiscussReaction | undefined,
+	tapped: DiscussReaction
+): DiscussReaction | null => (current === tapped ? null : tapped);
+
+/**
+ * The messages with the agent message at `index` reacted to (`reaction`, or
+ * null to clear it). A new list; the others are untouched. Anything but an
+ * agent message at that index leaves the list as it was.
+ */
+export function setReaction(
+	messages: DiscussMessage[],
+	index: number,
+	reaction: DiscussReaction | null
+): DiscussMessage[] {
+	const m = messages[index];
+	if (!m || m.role !== 'agent') return messages;
+	const next = { ...m };
+	if (reaction) next.reaction = reaction;
+	else delete next.reaction;
+	return messages.map((x, i) => (i === index ? next : x));
+}

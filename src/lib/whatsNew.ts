@@ -13,6 +13,11 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
 	{
+		date: '2026-12-30',
+		title: 'Rate book club replies',
+		items: ['Give book club replies a 👍 or 👎. Tap it again to take it back.']
+	},
+	{
 		date: '2026-12-28',
 		title: 'Discuss any book',
 		items: [
