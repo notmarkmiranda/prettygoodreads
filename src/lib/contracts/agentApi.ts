@@ -126,7 +126,15 @@ export interface DiscussMessage {
 	spoilerLimitPercent?: number;
 	/** Agent messages (added Dec 28): the reply was grounded (DiscussResponse.grounded). */
 	grounded?: boolean;
+	/**
+	 * Agent messages (added Dec 30): the reader's 👍 ('up') or 👎 ('down') on this
+	 * reply, set by the reader in the app; absent when they gave none or cleared it.
+	 */
+	reaction?: DiscussReaction;
 }
+
+/** A reader's reaction to one Discuss reply (DiscussMessage.reaction). */
+export type DiscussReaction = 'up' | 'down';
 
 export interface DiscussRequest {
 	kind: 'discuss';

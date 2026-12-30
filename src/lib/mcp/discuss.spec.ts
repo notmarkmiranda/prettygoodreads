@@ -196,6 +196,24 @@ describe('get_discussions', () => {
 		expect(await runTool('get_discussions', none, { bookId: A })).toEqual({ discussions: [] });
 	});
 
+	it("keeps a reader's reaction on agent messages (and drops a bad one)", async () => {
+		const r = row(A, '2026-12-30T10:00:00Z', 0);
+		r.messages = [
+			{ ...msg(0), traceId: 't0', reaction: 'down' },
+			{ ...msg(1), reaction: 'up' },
+			{ ...msg(2), reaction: 'sideways' }
+		] as unknown as ReturnType<typeof msg>[];
+		const { db } = fakeDb({ app_settings: [APP_ON], discussions: [r] });
+		const out = (await runTool('get_discussions', db, { bookId: A })) as {
+			discussions: { messages: Record<string, unknown>[] }[];
+		};
+		expect(out.discussions[0].messages).toEqual([
+			{ ...msg(0), traceId: 't0', reaction: 'down' },
+			msg(1),
+			msg(2)
+		]);
+	});
+
 	it('without bookId: newest first, limited, each trimmed to its last 6 messages', async () => {
 		const ids = Array.from({ length: 8 }, (_, i) => `0b9d3a2e-1111-4c1a-9a00-00000000002${i}`);
 		const { db } = fakeDb({
